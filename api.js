@@ -261,6 +261,34 @@ window.TodoAPI = {
         throw mapFirestoreError(err);
       }
     },
+
+    async restore(listData, itemsToRestore = []) {
+      const user = requireUser();
+      try {
+        const batch = writeBatch(db);
+        const openCount = itemsToRestore.filter((it) => !it.done).length;
+        batch.set(listRef(user.uid, listData.id), {
+          name: String(listData.name || "Untitled").trim() || "Untitled",
+          order: Number(listData.order ?? 0),
+          openCount,
+          totalCount: itemsToRestore.length,
+          createdAt: serverTimestamp(),
+        });
+        for (const it of itemsToRestore) {
+          batch.set(itemRef(user.uid, listData.id, it.id), {
+            text: String(it.text || "").trim() || "Untitled",
+            done: Boolean(it.done),
+            dueDate: it.dueDate || null,
+            order: Number(it.order ?? 0),
+            createdAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
+        return true;
+      } catch (err) {
+        throw mapFirestoreError(err);
+      }
+    },
   },
 
   items: {

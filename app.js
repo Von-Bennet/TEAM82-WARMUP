@@ -81,7 +81,8 @@
     const anyOpen =
       !$("list-modal").classList.contains("hidden") ||
       !$("task-sheet-modal").classList.contains("hidden") ||
-      !$("confirm-modal").classList.contains("hidden");
+      !$("confirm-modal").classList.contains("hidden") ||
+      !$("themes-modal").classList.contains("hidden");
     document.body.classList.toggle("sheet-open", anyOpen);
   }
 
@@ -1396,10 +1397,11 @@
     btn.disabled = true;
 
     const prevLists = state.lists.slice();
-    const targetList = state.lists.find((l) => l.id === listId);
+    const deletedIdx = state.lists.findIndex((l) => l.id === listId);
+    const targetList = deletedIdx !== -1 ? { ...state.lists[deletedIdx] } : null;
     const deletedName = targetList ? targetList.name : "List";
-    const knownIds = (itemsCache.get(listId) || state.items).map((it) => it.id);
-    const prevItems = state.items.slice();
+    const deletedItems = (itemsCache.get(listId) || state.items).map((it) => ({ ...it }));
+    const knownIds = deletedItems.map((it) => it.id);
     haptics.warning();
     state.lists = state.lists.filter((l) => l.id !== listId);
     itemsCache.delete(listId);
@@ -1415,12 +1417,40 @@
       state.mobilePane = "lists";
       renderWorkspace();
     }
-    showToast(`Deleted "${deletedName}"`);
 
-    window.TodoAPI.lists.remove(listId, knownIds).catch((err) => {
+    let undone = false;
+    const deletePromise = window.TodoAPI.lists.remove(listId, knownIds);
+
+    showToast(`Deleted "${deletedName}"`, {
+      onUndo: async () => {
+        undone = true;
+        if (targetList && !state.lists.some((l) => l.id === targetList.id)) {
+          state.lists.splice(Math.min(Math.max(deletedIdx, 0), state.lists.length), 0, targetList);
+        }
+        itemsCache.set(listId, deletedItems);
+        persistItemsCache();
+        if (targetList) {
+          state.activeListId = targetList.id;
+          state.items = deletedItems.slice();
+          if (window.innerWidth < 768) state.mobilePane = "detail";
+        }
+        renderWorkspace();
+        try {
+          await deletePromise.catch(() => {});
+          if (targetList) {
+            await window.TodoAPI.lists.restore(targetList, deletedItems);
+          }
+        } catch (err) {
+          if (err.code === "UNAUTHORIZED") handleSessionExpired();
+        }
+      },
+    });
+
+    deletePromise.catch((err) => {
+      if (undone) return;
       if (err.code === "UNAUTHORIZED") { handleSessionExpired(); return; }
       state.lists = prevLists;
-      itemsCache.set(listId, prevItems);
+      itemsCache.set(listId, deletedItems);
       persistItemsCache();
       renderWorkspace();
       showToast(err.message || "Couldn't delete list.", { type: "error" });
@@ -1670,6 +1700,54 @@
   // Event Wiring
   // ========================================================================
 
+  const COLOR_THEME_KEY = "tasks_color_theme";
+  const TYPO_THEME_KEY = "tasks_typo_theme";
+
+  function applyThemes(colorTheme, typoTheme) {
+    const color = colorTheme === "dark" ? "dark" : "light";
+    const allowedTypos = ["standard", "tactile", "monolith", "chrome", "flight", "neon", "broadsheet"];
+    const typo = allowedTypos.includes(typoTheme) ? typoTheme : "standard";
+    document.documentElement.setAttribute("data-color-theme", color);
+    document.documentElement.setAttribute("data-typo-theme", typo);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute("content", color === "dark" ? "#0D0D10" : "#F2F2F7");
+    document.querySelectorAll(".color-theme-pill").forEach((btn) => {
+      const active = btn.dataset.colorChoice === color;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-checked", String(active));
+    });
+    document.querySelectorAll(".typo-theme-card").forEach((btn) => {
+      const active = btn.dataset.typoChoice === typo;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-checked", String(active));
+    });
+  }
+
+  function loadSavedThemes() {
+    let color = "light";
+    let typo = "standard";
+    try {
+      color = localStorage.getItem(COLOR_THEME_KEY) || "light";
+      typo = localStorage.getItem(TYPO_THEME_KEY) || "standard";
+    } catch (_) {}
+    applyThemes(color, typo);
+  }
+
+  function openThemesModal() {
+    haptics.light();
+    const menu = $("mobile-account-menu");
+    if (menu) menu.classList.add("hidden");
+    const mobileBtn = $("mobile-account-btn");
+    if (mobileBtn) mobileBtn.setAttribute("aria-expanded", "false");
+    $("themes-modal").classList.remove("hidden");
+    syncSheetOpenState();
+  }
+
+  function closeThemesModal() {
+    $("themes-modal").classList.add("hidden");
+    syncSheetOpenState();
+  }
+
   function bindEvents() {
     // Collapsible 34pt header -> Sticky Frosted Glass Top Bar
     $("detail-pane").addEventListener("scroll", () => {
@@ -1824,6 +1902,32 @@
       if (e.target === $("confirm-modal")) closeConfirmModal();
     });
 
+    // Themes modal
+    const mobileThemesBtn = $("mobile-themes-btn");
+    if (mobileThemesBtn) mobileThemesBtn.addEventListener("click", openThemesModal);
+    const desktopThemesBtn = $("desktop-themes-btn");
+    if (desktopThemesBtn) desktopThemesBtn.addEventListener("click", openThemesModal);
+    $("themes-modal-done").addEventListener("click", closeThemesModal);
+    $("themes-modal").addEventListener("click", (e) => {
+      if (e.target === $("themes-modal")) closeThemesModal();
+    });
+    document.querySelectorAll(".color-theme-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        haptics.light();
+        const choice = btn.dataset.colorChoice;
+        try { localStorage.setItem(COLOR_THEME_KEY, choice); } catch (_) {}
+        applyThemes(choice, document.documentElement.getAttribute("data-typo-theme"));
+      });
+    });
+    document.querySelectorAll(".typo-theme-card").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        haptics.light();
+        const choice = btn.dataset.typoChoice;
+        try { localStorage.setItem(TYPO_THEME_KEY, choice); } catch (_) {}
+        applyThemes(document.documentElement.getAttribute("data-color-theme"), choice);
+      });
+    });
+
     // Filter tabs
     document.querySelectorAll(".filter-control .segmented-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1903,6 +2007,7 @@
 
   async function init() {
     loadThemePref();
+    loadSavedThemes();
     bindEvents();
 
     if ("serviceWorker" in navigator) {
