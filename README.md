@@ -1,10 +1,10 @@
-# Tasks — To-Do List Web App (Firebase + Netlify)
+# Tasks — To-Do List Web App
 
 A responsive, Apple HIG-styled To-Do list web app with user accounts, real-time cloud persistence via **Firebase Authentication** and **Cloud Firestore**, and zero-build hosting on **Netlify**.
 
 ## Stack
 
-- **Frontend:** Vanilla HTML5, CSS3 (iOS system-grouped palette, light mode, frosted glass blur, damped spring transitions, FLIP drag-to-reorder, swipe actions), and modular JavaScript.
+- **Frontend:** Vanilla HTML5, CSS3, and modular JavaScript.
 - **Auth:** Firebase Authentication (Email/Password with persistent browser sessions).
 - **Database:** Cloud Firestore (`users/{uid}/lists/{listId}/items/{itemId}` with strict per-user security rules).
 - **Hosting:** Netlify (HTTPS, automatic SPA fallback, build-time config injection from environment variables).
