@@ -782,7 +782,7 @@
     delSwipeBtn.innerHTML = `${ICONS.trash}<span>Delete</span>`;
     delSwipeBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      handleDeleteItem(shell.dataset.itemId);
+      openConfirmDeleteItem(shell.dataset.itemId);
     });
 
     rightBg.appendChild(scheduleBtn);
@@ -869,7 +869,7 @@
     delBtn.title = "Delete";
     delBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      handleDeleteItem(shell.dataset.itemId);
+      openConfirmDeleteItem(shell.dataset.itemId);
     });
 
     actions.appendChild(editBtn);
@@ -1340,15 +1340,41 @@
     const activeList = state.lists.find((l) => l.id === state.activeListId);
     if (!activeList) return;
     haptics.light();
+    state.pendingConfirm = { type: "list" };
     $("confirm-modal-title").textContent = `Delete "${activeList.name}"?`;
     $("confirm-modal-desc").textContent = "This also deletes all of its items. You can't undo this action.";
     $("confirm-modal").classList.remove("hidden");
     syncSheetOpenState();
   }
 
+  function openConfirmDeleteItem(itemId) {
+    const item = state.items.find((it) => it.id === itemId);
+    if (!item) return;
+    haptics.light();
+    const label = item.text.length > 36 ? `${item.text.slice(0, 35)}...` : item.text;
+    state.pendingConfirm = { type: "item", itemId };
+    $("confirm-modal-title").textContent = `Delete "${label}"?`;
+    $("confirm-modal-desc").textContent = "This item will be removed from the list.";
+    $("confirm-modal").classList.remove("hidden");
+    syncSheetOpenState();
+  }
+
   function closeConfirmModal() {
     $("confirm-modal").classList.add("hidden");
+    state.pendingConfirm = null;
     syncSheetOpenState();
+  }
+
+  async function handleConfirmAction() {
+    const pending = state.pendingConfirm;
+    if (!pending) return;
+    if (pending.type === "item") {
+      const targetId = pending.itemId;
+      closeConfirmModal();
+      await handleDeleteItem(targetId);
+      return;
+    }
+    await handleConfirmDeleteList();
   }
 
   async function handleConfirmDeleteList() {
@@ -1492,17 +1518,11 @@
     const initialIdx = state.items.findIndex((it) => it.id === itemId);
     if (initialIdx === -1) return;
     const shellEl = document.querySelector(`.item-swipe-shell[data-item-id="${itemId}"]`);
-    if (shellEl) {
-      if (shellEl.dataset.deleting === "1") return;
-      shellEl.dataset.deleting = "1";
-      shellEl.classList.add("is-removing");
-    }
+    if (shellEl && shellEl.dataset.deleting === "1") return;
+    if (shellEl) shellEl.dataset.deleting = "1";
+
     haptics.warning();
     const listId = state.activeListId;
-    if (shellEl) {
-      await new Promise((r) => setTimeout(r, 200));
-    }
-
     const liveId = shellEl?.dataset.itemId || itemId;
     const idx = state.items.findIndex((it) => it.id === liveId || it.id === itemId);
     if (idx === -1) return;
@@ -1515,27 +1535,33 @@
     renderItems({ useFLIP: true });
     renderClearCompletedButton();
 
-    try {
-      const realId = await resolveItemId(removed.id);
+    let undone = false;
+    const deletePromise = resolveItemId(removed.id).then((realId) => {
       removed.id = realId;
-      await window.TodoAPI.items.remove(listId, realId, Boolean(removed.done));
-      showToast("Item deleted", {
-        onUndo: async () => {
-          try {
-            if (state.activeListId === listId) {
-              state.items.push(removed);
-              state.newlyAddedId = removed.id;
-              updateCacheForList(listId, state.items);
-              syncActiveListOpenCount();
-              renderWorkspace();
-            }
-            await window.TodoAPI.items.restoreMany(listId, [removed]);
-          } catch (err) {
-            if (err.code === "UNAUTHORIZED") handleSessionExpired();
-          }
-        },
-      });
-    } catch (err) {
+      return window.TodoAPI.items.remove(listId, realId, Boolean(removed.done));
+    });
+
+    showToast("Item deleted", {
+      onUndo: async () => {
+        undone = true;
+        if (state.activeListId === listId) {
+          state.items.splice(Math.min(idx, state.items.length), 0, removed);
+          state.newlyAddedId = removed.id;
+          updateCacheForList(listId, state.items);
+          syncActiveListOpenCount();
+          renderWorkspace();
+        }
+        try {
+          await deletePromise.catch(() => {});
+          await window.TodoAPI.items.restoreMany(listId, [removed]);
+        } catch (err) {
+          if (err.code === "UNAUTHORIZED") handleSessionExpired();
+        }
+      },
+    });
+
+    deletePromise.catch((err) => {
+      if (undone) return;
       if (err.code === "UNAUTHORIZED") {
         handleSessionExpired();
         return;
@@ -1545,7 +1571,7 @@
       syncActiveListOpenCount();
       renderWorkspace();
       showToast(err.message || "Couldn't delete item.", { type: "error" });
-    }
+    });
   }
 
   async function handleClearCompleted() {
@@ -1556,36 +1582,47 @@
     haptics.success();
     const prevItems = state.items.slice();
     state.items = state.items.filter((it) => !it.done);
+    updateCacheForList(listId, state.items);
     syncActiveListOpenCount();
     renderWorkspace();
 
-    try {
-      await window.TodoAPI.items.clearCompleted(listId, completedSnapshot.map((it) => it.id));
-      const count = completedSnapshot.length;
-      showToast(`Cleared ${count} completed ${count === 1 ? "item" : "items"}`, {
-        onUndo: async () => {
-          try {
-            if (state.activeListId === listId) {
-              state.items = state.items.concat(completedSnapshot);
-              syncActiveListOpenCount();
-              renderWorkspace();
-            }
-            await window.TodoAPI.items.restoreMany(listId, completedSnapshot);
-          } catch (err) {
-            if (err.code === "UNAUTHORIZED") handleSessionExpired();
-          }
-        },
-      });
-    } catch (err) {
+    let undone = false;
+    const clearPromise = Promise.all(completedSnapshot.map((it) => resolveItemId(it.id))).then((realIds) => {
+      realIds.forEach((rid, i) => { completedSnapshot[i].id = rid; });
+      return window.TodoAPI.items.clearCompleted(listId, realIds);
+    });
+
+    const count = completedSnapshot.length;
+    showToast(`Cleared ${count} completed ${count === 1 ? "item" : "items"}`, {
+      onUndo: async () => {
+        undone = true;
+        if (state.activeListId === listId) {
+          state.items = state.items.concat(completedSnapshot);
+          updateCacheForList(listId, state.items);
+          syncActiveListOpenCount();
+          renderWorkspace();
+        }
+        try {
+          await clearPromise.catch(() => {});
+          await window.TodoAPI.items.restoreMany(listId, completedSnapshot);
+        } catch (err) {
+          if (err.code === "UNAUTHORIZED") handleSessionExpired();
+        }
+      },
+    });
+
+    clearPromise.catch((err) => {
+      if (undone) return;
       if (err.code === "UNAUTHORIZED") {
         handleSessionExpired();
         return;
       }
       state.items = prevItems;
+      updateCacheForList(listId, state.items);
       syncActiveListOpenCount();
       renderWorkspace();
       showToast(err.message || "Couldn't clear completed items.", { type: "error" });
-    }
+    });
   }
 
   // ========================================================================
@@ -1720,10 +1757,10 @@
       $("task-sheet-input").classList.remove("input-invalid");
       $("task-sheet-error").classList.add("hidden");
     });
-    $("task-sheet-delete").addEventListener("click", async () => {
+    $("task-sheet-delete").addEventListener("click", () => {
       const id = state.editingItemId;
       closeTaskSheet();
-      if (id) await handleDeleteItem(id);
+      if (id) openConfirmDeleteItem(id);
     });
     document.querySelectorAll(".quick-date-chip").forEach((chip) => {
       chip.addEventListener("click", () => {
@@ -1738,7 +1775,7 @@
 
     // Confirm delete sheet
     $("confirm-modal-cancel").addEventListener("click", closeConfirmModal);
-    $("confirm-modal-confirm").addEventListener("click", handleConfirmDeleteList);
+    $("confirm-modal-confirm").addEventListener("click", handleConfirmAction);
     $("confirm-modal").addEventListener("click", (e) => {
       if (e.target === $("confirm-modal")) closeConfirmModal();
     });
