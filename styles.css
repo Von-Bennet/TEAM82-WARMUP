@@ -2791,3 +2791,144 @@ body.sheet-open .app-root {
   opacity: 1;
   pointer-events: auto;
 }
+
+
+/* ==========================================================================
+   Performance & Light-Mode-Only Polish
+   Zero heavy GPU blur halos, crisp native iOS top-right avatar on mobile,
+   instant skeleton shimmer states for first-time uncached list opens
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+}
+
+/* Remove expensive large blur halos for smooth 60fps mobile rendering */
+.auth-halo {
+  display: none !important;
+}
+
+.auth-view {
+  background: radial-gradient(ellipse 80% 50% at 50% 0%, rgba(0, 0, 0, 0.03), transparent 70%), var(--bg-canvas);
+}
+
+.auth-card {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Lightweight sheet background scale-down (no expensive filter: brightness) */
+body.sheet-open .app-root {
+  transform: scale(0.96) translateY(4px);
+  border-radius: 22px;
+  overflow: hidden;
+  filter: none;
+}
+
+/* Lighter GPU-friendly blur on sticky bars only */
+.sticky-nav.is-scrolled,
+.quick-add-bar {
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+}
+
+/* Sidebar header action alignment */
+.sidebar-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mobile-avatar-wrap {
+  display: none;
+  position: relative;
+}
+
+.mobile-avatar-btn {
+  width: 34px;
+  height: 34px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 180ms var(--spring-bounce);
+}
+
+.mobile-avatar-btn:active {
+  transform: scale(0.92);
+}
+
+.popover-top-right {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  left: auto;
+  bottom: auto;
+  min-width: 216px;
+  transform-origin: top right;
+  z-index: 50;
+}
+
+.popover-email-row {
+  padding: 6px 8px 4px;
+}
+
+.popover-email-text {
+  display: block;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Sleek slim desktop footer row (no redundant "Signed in" subtitle) */
+.desktop-account-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+}
+
+.desktop-account-row .account-email {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* Instant Apple-style Skeleton Loading Rows (first-time uncached list open) */
+@keyframes shimmer {
+  0% { background-position: -240px 0; }
+  100% { background-position: 240px 0; }
+}
+
+.skeleton-card {
+  height: 58px;
+  border-radius: 16px;
+  background: linear-gradient(90deg, #FFFFFF 25%, #F2F2F7 50%, #FFFFFF 75%);
+  background-size: 480px 100%;
+  animation: shimmer 1.15s ease-in-out infinite;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+/* Mobile: remove clunky bottom account bar completely, show top-right avatar */
+@media (max-width: 767px) {
+  .sidebar-footer {
+    display: none !important;
+  }
+
+  .mobile-avatar-wrap {
+    display: block;
+  }
+
+  .sticky-nav-inner {
+    padding: 0 12px;
+  }
+
+  .list-content {
+    padding: 4px 16px 124px;
+  }
+}

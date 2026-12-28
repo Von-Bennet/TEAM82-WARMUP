@@ -1,17 +1,17 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<link rel="manifest" href="manifest.webmanifest" />
-<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)" />
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
-<meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="default" />
-<meta name="apple-mobile-web-app-title" content="Tasks" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Tasks</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-  <link rel="apple-touch-icon" href="favicon.svg" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#F2F2F7" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Tasks" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -155,13 +155,6 @@
           </form>
 
         </div>
-
-        <div class="auth-footer auth-stagger-3">
-          <button type="button" id="auth-theme-toggle" class="icon-pill-btn" aria-label="Toggle appearance">
-            <span class="theme-icon-slot"></span>
-            <span class="theme-label">System</span>
-          </button>
-        </div>
       </div>
     </section>
 
@@ -179,6 +172,23 @@
                   <line x1="5" y1="12" x2="19" y2="12"></line>
                 </svg>
               </button>
+              <div class="mobile-avatar-wrap">
+                <button type="button" id="mobile-account-btn" class="account-avatar mobile-avatar-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Account menu">D</button>
+                <div id="mobile-account-menu" class="popover-menu popover-top-right hidden" role="menu">
+                  <div class="popover-email-row">
+                    <span id="mobile-account-email" class="popover-email-text"></span>
+                  </div>
+                  <div class="popover-divider"></div>
+                  <button type="button" id="mobile-logout-btn" class="popover-item popover-item-danger" role="menuitem">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                      <polyline points="16 17 21 12 16 7"></polyline>
+                      <line x1="21" y1="12" x2="9" y2="12"></line>
+                    </svg>
+                    <span>Log out</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </header>
@@ -192,36 +202,15 @@
         </nav>
 
         <footer class="sidebar-footer">
-          <button type="button" id="account-menu-btn" class="account-trigger" aria-haspopup="menu" aria-expanded="false">
+          <div class="desktop-account-row">
             <span id="account-avatar" class="account-avatar" aria-hidden="true">D</span>
-            <span class="account-meta">
-              <span id="account-email" class="account-email">demo@example.com</span>
-              <span class="account-sub">Signed in</span>
-            </span>
-            <svg class="account-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="6 9 12 15 18 9"></polyline>
-            </svg>
-          </button>
-
-          <!-- Account & Appearance Popover -->
-          <div id="account-menu" class="popover-menu hidden" role="menu">
-            <div class="popover-section">
-              <div class="popover-label">Appearance</div>
-              <div class="appearance-row" role="group" aria-label="Theme mode">
-                <button type="button" class="appearance-btn" data-theme-choice="system">Auto</button>
-                <button type="button" class="appearance-btn" data-theme-choice="light">Light</button>
-                <button type="button" class="appearance-btn" data-theme-choice="dark">Dark</button>
-              </div>
-            </div>
-
-            <div class="popover-divider"></div>
-            <button type="button" id="logout-btn" class="popover-item popover-item-danger" role="menuitem">
+            <span id="account-email" class="account-email"></span>
+            <button type="button" id="logout-btn" class="icon-btn icon-btn-danger" aria-label="Log out" title="Log out">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
                 <polyline points="16 17 21 12 16 7"></polyline>
                 <line x1="21" y1="12" x2="9" y2="12"></line>
               </svg>
-              <span>Log out</span>
             </button>
           </div>
         </footer>
@@ -257,7 +246,6 @@
                   <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
                 </svg>
               </button>
-              <button type="button" id="mobile-theme-btn" class="icon-btn mobile-only-btn" aria-label="Toggle appearance"></button>
             </div>
           </div>
         </header>
