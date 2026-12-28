@@ -13,6 +13,7 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signOut,
+  sendPasswordResetEmail,
 } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
 import {
   getFirestore,
@@ -146,6 +147,20 @@ window.TodoAPI = {
         return true;
       } catch (err) {
         throw mapAuthError(err);
+      }
+    },
+
+    async resetPassword(email) {
+      const cleanEmail = String(email || "").trim().toLowerCase();
+      if (!cleanEmail) throw createError("VALIDATION", "Enter your email address first.");
+      try {
+        await sendPasswordResetEmail(auth, cleanEmail);
+        return true;
+      } catch (err) {
+        if (err?.code === "auth/invalid-email") {
+          throw createError("VALIDATION", "Enter a valid email address.");
+        }
+        throw createError("NETWORK", "Couldn't send reset email. Please try again.");
       }
     },
   },

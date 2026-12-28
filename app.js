@@ -1787,14 +1787,22 @@
 
     const forgotBtn = $("auth-forgot-btn");
     if (forgotBtn) {
-      forgotBtn.addEventListener("click", () => {
+      forgotBtn.addEventListener("click", async () => {
         const emailVal = $("auth-email").value.trim();
         if (!emailVal) {
           $("auth-email").focus();
           showToast("Enter your email address first.");
           return;
         }
-        showToast("Use your Firebase Auth console to reset passwords.");
+        forgotBtn.disabled = true;
+        try {
+          await window.TodoAPI.auth.resetPassword(emailVal);
+          showToast("Password reset link sent. Check your inbox.");
+        } catch (err) {
+          showToast(err.message || "Couldn't send reset email.", { type: "error" });
+        } finally {
+          forgotBtn.disabled = false;
+        }
       });
     }
 
