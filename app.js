@@ -773,7 +773,7 @@
     scheduleBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       haptics.light();
-      openTaskSheet(item.id, { focusDate: true });
+      openTaskSheet(shell.dataset.itemId, { focusDate: true });
     });
 
     const delSwipeBtn = document.createElement("button");
@@ -782,7 +782,7 @@
     delSwipeBtn.innerHTML = `${ICONS.trash}<span>Delete</span>`;
     delSwipeBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      handleDeleteItem(item.id);
+      handleDeleteItem(shell.dataset.itemId);
     });
 
     rightBg.appendChild(scheduleBtn);
@@ -815,19 +815,20 @@
     checkbox.innerHTML = ICONS.checkDraw;
     checkbox.addEventListener("click", (e) => {
       e.stopPropagation();
-      handleToggleItemWithAnimation(item.id, shell, row, checkbox);
+      handleToggleItemWithAnimation(shell.dataset.itemId, shell, row, checkbox);
     });
 
     // Body (tap opens iOS Bottom Sheet details editor)
     const body = document.createElement("div");
     body.className = "item-body";
     body.addEventListener("click", () => {
-      if (state.openSwipeId === item.id) {
+      const liveId = shell.dataset.itemId;
+      if (state.openSwipeId === liveId) {
         row.style.transform = "translateX(0)";
         state.openSwipeId = null;
         return;
       }
-      openTaskSheet(item.id);
+      openTaskSheet(liveId);
     });
 
     const textEl = document.createElement("div");
@@ -857,7 +858,7 @@
     editBtn.title = "Details";
     editBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      openTaskSheet(item.id);
+      openTaskSheet(shell.dataset.itemId);
     });
 
     const delBtn = document.createElement("button");
@@ -868,7 +869,7 @@
     delBtn.title = "Delete";
     delBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      handleDeleteItem(item.id);
+      handleDeleteItem(shell.dataset.itemId);
     });
 
     actions.appendChild(editBtn);
@@ -904,7 +905,7 @@
       row.classList.remove("is-swiping");
       row.style.transform = "translateX(0)";
       shell.classList.remove("show-left-action", "show-right-actions");
-      if (state.openSwipeId === item.id) state.openSwipeId = null;
+      if (state.openSwipeId === shell.dataset.itemId) state.openSwipeId = null;
     };
 
     row.addEventListener("pointerdown", (e) => {
@@ -932,7 +933,7 @@
         if (Math.abs(dx) > 10) {
           lockedHorizontal = true;
           row.classList.add("is-swiping");
-          if (state.openSwipeId && state.openSwipeId !== item.id) {
+          if (state.openSwipeId && state.openSwipeId !== shell.dataset.itemId) {
             const prevShell = document.querySelector(`.item-swipe-shell[data-item-id="${state.openSwipeId}"]`);
             const prevRow = document.querySelector(`.item-row[data-item-id="${state.openSwipeId}"]`);
             if (prevRow) prevRow.style.transform = "translateX(0)";
@@ -975,14 +976,14 @@
       if (currentDx >= SWIPE_COMPLETE_THRESHOLD - 4) {
         // Trigger complete/reopen
         resetRow();
-        handleToggleItemWithAnimation(item.id, shell, row, checkbox);
+        handleToggleItemWithAnimation(shell.dataset.itemId, shell, row, checkbox);
       } else if (currentDx <= -SWIPE_ACTIONS_WIDTH * 0.52) {
         // Snap open left actions (Schedule / Delete)
         haptics.light();
         shell.classList.remove("show-left-action");
         shell.classList.add("show-right-actions");
         row.style.transform = `translateX(-${SWIPE_ACTIONS_WIDTH}px)`;
-        state.openSwipeId = item.id;
+        state.openSwipeId = shell.dataset.itemId;
       } else {
         resetRow();
       }
@@ -996,13 +997,14 @@
   // Drag and Drop Reordering with FLIP Animation (scale 1.03 lifted card)
   // ========================================================================
 
-  function attachDragListeners(shell, itemId) {
+  function attachDragListeners(shell) {
     shell.addEventListener("dragstart", (e) => {
+      const liveId = shell.dataset.itemId;
       haptics.medium();
-      state.draggedItemId = itemId;
+      state.draggedItemId = liveId;
       shell.classList.add("is-dragging");
       e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", itemId);
+      e.dataTransfer.setData("text/plain", liveId);
     });
 
     shell.addEventListener("dragend", () => {
@@ -1011,7 +1013,7 @@
     });
 
     shell.addEventListener("dragover", (e) => {
-      if (!state.draggedItemId || state.draggedItemId === itemId) return;
+      if (!state.draggedItemId || state.draggedItemId === shell.dataset.itemId) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = "move";
 
@@ -1313,10 +1315,14 @@
     closeTaskSheet();
     renderWorkspace();
 
-    window.TodoAPI.items.update(listId, itemId, {
-      text: nextText,
-      dueDate: nextDueDate,
-    }).catch((err) => {
+    resolveItemId(itemId)
+      .then((realId) =>
+        window.TodoAPI.items.update(listId, realId, {
+          text: nextText,
+          dueDate: nextDueDate,
+        })
+      )
+      .catch((err) => {
       if (err.code === "UNAUTHORIZED") { handleSessionExpired(); return; }
       item.text = prevText;
       item.dueDate = prevDue;
@@ -1384,6 +1390,16 @@
   // Items Add / Delete / Clear Completed
   // ========================================================================
 
+  const pendingItemCreates = new Map();
+
+  async function resolveItemId(itemId) {
+    const pending = pendingItemCreates.get(itemId);
+    if (pending) {
+      return await pending;
+    }
+    return itemId;
+  }
+
   async function handleAddItem(e) {
     e.preventDefault();
     const input = $("new-item-input");
@@ -1434,17 +1450,27 @@
     input.focus();
     addBtn.disabled = false;
 
+    const createPromise = window.TodoAPI.items
+      .add(listId, { text, dueDate, order })
+      .then((created) => {
+        const idx = state.items.findIndex((it) => it.id === tempId);
+        if (idx !== -1) {
+          state.items[idx] = { ...state.items[idx], id: created.id };
+          const el = document.querySelector(`.item-swipe-shell[data-item-id="${tempId}"]`);
+          if (el) el.dataset.itemId = created.id;
+          const row = document.querySelector(`.item-row[data-item-id="${tempId}"]`);
+          if (row) row.dataset.itemId = created.id;
+          if (state.editingItemId === tempId) state.editingItemId = created.id;
+          if (state.openSwipeId === tempId) state.openSwipeId = created.id;
+          if (state.draggedItemId === tempId) state.draggedItemId = created.id;
+        }
+        updateCacheForList(listId, state.items);
+        return created.id;
+      });
+    pendingItemCreates.set(tempId, createPromise);
+
     try {
-      const created = await window.TodoAPI.items.add(listId, { text, dueDate, order });
-      const idx = state.items.findIndex((it) => it.id === tempId);
-      if (idx !== -1) {
-        state.items[idx] = { ...state.items[idx], id: created.id };
-        const el = document.querySelector(`.item-swipe-shell[data-item-id="${tempId}"]`);
-        if (el) el.dataset.itemId = created.id;
-        const row = document.querySelector(`.item-row[data-item-id="${tempId}"]`);
-        if (row) row.dataset.itemId = created.id;
-      }
-      updateCacheForList(listId, state.items);
+      await createPromise;
     } catch (err) {
       if (err.code === "UNAUTHORIZED") { handleSessionExpired(); return; }
       haptics.warning();
@@ -1457,21 +1483,32 @@
       card.classList.add("composer-invalid");
       errEl.textContent = err.message || "Couldn't add item. Please try again.";
       errEl.classList.remove("hidden");
+    } finally {
+      pendingItemCreates.delete(tempId);
     }
   }
 
   async function handleDeleteItem(itemId) {
-    const idx = state.items.findIndex((it) => it.id === itemId);
-    if (idx === -1) return;
-    haptics.warning();
-    const listId = state.activeListId;
+    const initialIdx = state.items.findIndex((it) => it.id === itemId);
+    if (initialIdx === -1) return;
     const shellEl = document.querySelector(`.item-swipe-shell[data-item-id="${itemId}"]`);
     if (shellEl) {
+      if (shellEl.dataset.deleting === "1") return;
+      shellEl.dataset.deleting = "1";
       shellEl.classList.add("is-removing");
+    }
+    haptics.warning();
+    const listId = state.activeListId;
+    if (shellEl) {
       await new Promise((r) => setTimeout(r, 200));
     }
 
+    const liveId = shellEl?.dataset.itemId || itemId;
+    const idx = state.items.findIndex((it) => it.id === liveId || it.id === itemId);
+    if (idx === -1) return;
+
     const [removed] = state.items.splice(idx, 1);
+    updateCacheForList(listId, state.items);
     syncActiveListOpenCount();
     renderSidebar();
     $("active-list-count").textContent = `${state.items.filter((it) => !it.done).length} open`;
@@ -1479,13 +1516,16 @@
     renderClearCompletedButton();
 
     try {
-      await window.TodoAPI.items.remove(listId, itemId, Boolean(removed.done));
+      const realId = await resolveItemId(removed.id);
+      removed.id = realId;
+      await window.TodoAPI.items.remove(listId, realId, Boolean(removed.done));
       showToast("Item deleted", {
         onUndo: async () => {
           try {
             if (state.activeListId === listId) {
               state.items.push(removed);
               state.newlyAddedId = removed.id;
+              updateCacheForList(listId, state.items);
               syncActiveListOpenCount();
               renderWorkspace();
             }
@@ -1500,7 +1540,8 @@
         handleSessionExpired();
         return;
       }
-      state.items.splice(idx, 0, removed);
+      state.items.splice(Math.min(idx, state.items.length), 0, removed);
+      updateCacheForList(listId, state.items);
       syncActiveListOpenCount();
       renderWorkspace();
       showToast(err.message || "Couldn't delete item.", { type: "error" });
