@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Tasks</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="apple-touch-icon" href="favicon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-root" aria-live="polite">
+    <!-- Auth View -->
+    <section id="auth-view" class="auth-view hidden" aria-label="Authentication">
+      <div class="auth-backdrop" aria-hidden="true">
+        <div class="auth-halo auth-halo-top"></div>
+        <div class="auth-halo auth-halo-bottom"></div>
+        <div class="auth-grid-subtle"></div>
+      </div>
+
+      <div class="auth-container">
+        <div class="auth-header auth-stagger-1">
+          <div class="brand-mark-wrap">
+            <div class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9.25"></circle>
+                <path d="M8.5 12.2l2.4 2.5 4.8-5.1"></path>
+              </svg>
+            </div>
+          </div>
+          <h1 class="auth-title">Tasks</h1>
+          <p id="auth-subtitle" class="auth-subtitle">Welcome back. Sign in to your lists.</p>
+        </div>
+
+        <div id="auth-session-banner" class="inline-banner banner-warning hidden auth-stagger-2" role="status">
+          <svg class="banner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+          </svg>
+          <span id="auth-session-banner-text">Session expired. Log in to continue where you left off.</span>
+        </div>
+
+        <div class="auth-card auth-stagger-2">
+          <div class="segmented-control auth-mode-toggle" role="tablist" aria-label="Account mode">
+            <div class="segmented-thumb" id="auth-segmented-thumb" aria-hidden="true"></div>
+            <button type="button" role="tab" id="tab-login" class="segmented-btn active" aria-selected="true" data-mode="login">Log in</button>
+            <button type="button" role="tab" id="tab-signup" class="segmented-btn" aria-selected="false" data-mode="signup">Sign up</button>
+          </div>
+
+          <form id="auth-form" class="auth-form" novalidate>
+            <div class="field-group">
+              <label for="auth-email" class="field-label">Email address</label>
+              <div class="input-with-icon">
+                <svg class="input-leading-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2.5" y="4.5" width="19" height="15" rx="3"></rect>
+                  <path d="M3.5 6.5l8.5 6.2 8.5-6.2"></path>
+                </svg>
+                <input
+                  type="email"
+                  id="auth-email"
+                  class="text-input text-input-padded"
+                  placeholder="name@example.com"
+                  autocomplete="email"
+                  spellcheck="false"
+                  required
+                />
+              </div>
+              <p id="auth-email-error" class="field-error hidden" role="alert"></p>
+            </div>
+
+            <div class="field-group">
+              <label for="auth-password" class="field-label">Password</label>
+              <div class="password-wrapper input-with-icon">
+                <svg class="input-leading-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="4" y="10.5" width="16" height="10" rx="2.5"></rect>
+                  <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"></path>
+                </svg>
+                <input
+                  type="password"
+                  id="auth-password"
+                  class="text-input text-input-padded password-input"
+                  placeholder="Enter password"
+                  autocomplete="current-password"
+                  required
+                />
+                <button type="button" id="toggle-password-btn" class="icon-btn password-toggle" aria-label="Show password" title="Show password">
+                  <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                  <svg class="eye-closed hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path>
+                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path>
+                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                  </svg>
+                </button>
+              </div>
+              <p id="auth-password-error" class="field-error hidden" role="alert"></p>
+            </div>
+
+            <div id="confirm-password-group" class="field-group hidden">
+              <label for="auth-confirm-password" class="field-label">Confirm password</label>
+              <div class="password-wrapper input-with-icon">
+                <svg class="input-leading-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="4" y="10.5" width="16" height="10" rx="2.5"></rect>
+                  <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"></path>
+                </svg>
+                <input
+                  type="password"
+                  id="auth-confirm-password"
+                  class="text-input text-input-padded password-input"
+                  placeholder="Re-enter password"
+                  autocomplete="new-password"
+                />
+                <button type="button" id="toggle-confirm-password-btn" class="icon-btn password-toggle" aria-label="Show confirm password" title="Show password">
+                  <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                  <svg class="eye-closed hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path>
+                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path>
+                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                  </svg>
+                </button>
+              </div>
+              <p id="auth-confirm-password-error" class="field-error hidden" role="alert"></p>
+            </div>
+
+            <div id="auth-form-error" class="inline-banner banner-error hidden" role="alert">
+              <svg class="banner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+              </svg>
+              <span id="auth-form-error-text"></span>
+              <button type="button" id="auth-switch-shortcut" class="banner-link hidden">Log in</button>
+            </div>
+
+            <button type="submit" id="auth-submit-btn" class="btn btn-primary btn-full auth-submit-btn">
+              <span class="btn-label">Log in</span>
+              <svg class="btn-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+                <polyline points="12 5 19 12 12 19"></polyline>
+              </svg>
+              <span class="btn-spinner hidden" aria-hidden="true"></span>
+            </button>
+          </form>
+
+        </div>
+
+        <div class="auth-footer auth-stagger-3">
+          <button type="button" id="auth-theme-toggle" class="icon-pill-btn" aria-label="Toggle appearance">
+            <span class="theme-icon-slot"></span>
+            <span class="theme-label">System</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+        <!-- Main Workspace (Desktop Split View / Mobile Stack View) -->
+    <div id="workspace-view" class="workspace hidden" data-mobile-pane="lists">
+      <!-- Sidebar / Mobile Lists Page -->
+      <aside id="sidebar" class="sidebar" aria-label="Your lists">
+        <header class="sidebar-header">
+          <div class="sidebar-brand-row">
+            <h2 class="sidebar-title">Lists</h2>
+            <div class="sidebar-top-actions">
+              <button type="button" id="new-list-btn" class="icon-btn" aria-label="Create new list" title="New list">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <nav class="lists-nav" aria-label="List navigation">
+          <ul id="lists-ul" class="lists-ul"></ul>
+          <div id="sidebar-empty-state" class="sidebar-empty hidden">
+            <p class="sidebar-empty-text">No lists yet.</p>
+            <button type="button" id="sidebar-create-first-btn" class="btn btn-secondary btn-sm">Create your first list</button>
+          </div>
+        </nav>
+
+        <footer class="sidebar-footer">
+          <button type="button" id="account-menu-btn" class="account-trigger" aria-haspopup="menu" aria-expanded="false">
+            <span id="account-avatar" class="account-avatar" aria-hidden="true">D</span>
+            <span class="account-meta">
+              <span id="account-email" class="account-email">demo@example.com</span>
+              <span class="account-sub">Signed in</span>
+            </span>
+            <svg class="account-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+
+          <!-- Account & Appearance Popover -->
+          <div id="account-menu" class="popover-menu hidden" role="menu">
+            <div class="popover-section">
+              <div class="popover-label">Appearance</div>
+              <div class="appearance-row" role="group" aria-label="Theme mode">
+                <button type="button" class="appearance-btn" data-theme-choice="system">Auto</button>
+                <button type="button" class="appearance-btn" data-theme-choice="light">Light</button>
+                <button type="button" class="appearance-btn" data-theme-choice="dark">Dark</button>
+              </div>
+            </div>
+
+            <div class="popover-divider"></div>
+            <button type="button" id="logout-btn" class="popover-item popover-item-danger" role="menuitem">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                <polyline points="16 17 21 12 16 7"></polyline>
+                <line x1="21" y1="12" x2="9" y2="12"></line>
+              </svg>
+              <span>Log out</span>
+            </button>
+          </div>
+        </footer>
+      </aside>
+
+      <!-- Detail Pane / Mobile List Page -->
+      <main id="detail-pane" class="detail-pane" aria-label="Selected list">
+        <!-- Sticky Frosted Glass Top Navigation Bar (collapsible 34pt header target) -->
+        <header id="sticky-nav" class="sticky-nav" aria-label="List navigation bar">
+          <div class="sticky-nav-inner">
+            <div class="sticky-nav-left">
+              <button type="button" id="mobile-back-btn" class="mobile-back-btn" aria-label="Back to lists">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="15 18 9 12 15 6"></polyline>
+                </svg>
+                <span>Lists</span>
+              </button>
+            </div>
+            <div id="sticky-nav-title" class="sticky-nav-title" aria-hidden="true">Personal</div>
+            <div class="sticky-nav-right">
+              <button type="button" id="rename-list-btn" class="icon-btn" aria-label="Rename list" title="Rename list">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 20h9"></path>
+                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                </svg>
+              </button>
+              <button type="button" id="delete-list-btn" class="icon-btn icon-btn-danger" aria-label="Delete list" title="Delete list">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                  <path d="M10 11v6"></path>
+                  <path d="M14 11v6"></path>
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+                </svg>
+              </button>
+              <button type="button" id="mobile-theme-btn" class="icon-btn mobile-only-btn" aria-label="Toggle appearance"></button>
+            </div>
+          </div>
+        </header>
+
+        <!-- Empty State (no lists at all) -->
+        <div id="no-lists-empty" class="center-empty hidden">
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="4" width="16" height="16" rx="3"></rect>
+              <line x1="8.5" y1="9.5" x2="15.5" y2="9.5"></line>
+              <line x1="8.5" y1="13" x2="15.5" y2="13"></line>
+              <line x1="8.5" y1="16.5" x2="12.5" y2="16.5"></line>
+            </svg>
+          </div>
+          <h2 class="empty-title">Create your first list</h2>
+          <p class="empty-subtitle">Organize tasks, set due dates, and keep track of what's open.</p>
+          <button type="button" id="empty-create-list-btn" class="btn btn-primary">New List</button>
+        </div>
+
+        <!-- Not Found State (Flowchart Section 3: invalid or unauthorized list ID) -->
+        <div id="list-not-found" class="center-empty hidden">
+          <div class="empty-icon empty-icon-muted" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9.5"></circle>
+              <line x1="12" y1="8" x2="12" y2="12.5"></line>
+              <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+          </div>
+          <h2 class="empty-title">List not found</h2>
+          <p class="empty-subtitle">This list doesn't exist or you don't have access to it.</p>
+          <button type="button" id="not-found-back-btn" class="btn btn-secondary">Back to Lists</button>
+        </div>
+
+        <!-- Active List Content -->
+        <div id="list-content" class="list-content hidden">
+          <header id="large-header" class="list-header">
+            <div class="list-heading-group">
+              <h1 id="active-list-title" class="list-title">Personal</h1>
+              <span id="active-list-count" class="open-count-badge" aria-label="Open items count">0 open</span>
+            </div>
+
+            <div class="list-toolbar">
+              <div class="segmented-control filter-control" role="tablist" aria-label="Filter items">
+                <div class="segmented-thumb" id="filter-segmented-thumb" aria-hidden="true"></div>
+                <button type="button" role="tab" class="segmented-btn active" data-filter="all" aria-selected="true">All</button>
+                <button type="button" role="tab" class="segmented-btn" data-filter="open" aria-selected="false">Open</button>
+                <button type="button" role="tab" class="segmented-btn" data-filter="done" aria-selected="false">Done</button>
+              </div>
+
+              <button type="button" id="clear-completed-btn" class="btn-text-subtle hidden">
+                Clear completed
+              </button>
+            </div>
+          </header>
+
+          <!-- Items List (Elevated 16px rounded cards with swipe + FLIP drag-reorder) -->
+          <section class="items-section" aria-label="Items">
+            <ul id="items-ul" class="items-ul"></ul>
+            <div id="items-empty-state" class="items-empty hidden">
+              <p id="items-empty-text">No items in this list yet.</p>
+            </div>
+          </section>
+        </div>
+
+        <!-- Floating Translucent Glass Quick-Add Input Bar -->
+        <div id="quick-add-dock" class="quick-add-dock hidden">
+          <form id="add-item-form" class="quick-add-bar" novalidate>
+            <div class="composer-row">
+              <span class="composer-circle" aria-hidden="true"></span>
+              <input
+                type="text"
+                id="new-item-input"
+                class="composer-input"
+                placeholder="New reminder"
+                aria-label="New item text"
+                autocomplete="off"
+              />
+              <label class="date-chip-trigger" title="Set due date" aria-label="Set due date">
+                <input type="date" id="new-item-date" class="native-date-input" aria-label="Due date" />
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="18" rx="2.5"></rect>
+                  <line x1="16" y1="2" x2="16" y2="6"></line>
+                  <line x1="8" y1="2" x2="8" y2="6"></line>
+                  <line x1="3" y1="10" x2="21" y2="10"></line>
+                </svg>
+                <span id="new-item-date-label" class="date-chip-label hidden"></span>
+              </label>
+              <button type="submit" id="add-item-btn" class="quick-add-submit" aria-label="Add item">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="19" x2="12" y2="5"></line>
+                  <polyline points="5 12 12 5 19 12"></polyline>
+                </svg>
+              </button>
+            </div>
+            <p id="add-item-error" class="composer-error hidden" role="alert">Item can't be empty</p>
+          </form>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Create / Rename List Bottom Sheet -->
+  <div id="list-modal" class="modal-backdrop sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="list-modal-title">
+    <div class="modal-sheet bottom-sheet">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <button type="button" id="list-modal-cancel" class="sheet-header-btn">Cancel</button>
+        <h2 id="list-modal-title" class="sheet-header-title">New List</h2>
+        <button type="submit" form="list-modal-form" id="list-modal-save" class="sheet-header-btn sheet-header-primary">Save</button>
+      </div>
+      <form id="list-modal-form" class="sheet-body" novalidate>
+        <div class="field-group">
+          <label for="list-name-input" class="field-label">List name</label>
+          <input
+            type="text"
+            id="list-name-input"
+            class="text-input"
+            placeholder="Groceries, Errands, Work"
+            maxlength="80"
+            autocomplete="off"
+          />
+          <p id="list-name-error" class="field-error hidden" role="alert">Name can't be empty</p>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit Task Details Bottom Sheet -->
+  <div id="task-sheet-modal" class="modal-backdrop sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="task-sheet-title">
+    <div class="modal-sheet bottom-sheet">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <button type="button" id="task-sheet-cancel" class="sheet-header-btn">Cancel</button>
+        <h2 id="task-sheet-title" class="sheet-header-title">Details</h2>
+        <button type="submit" form="task-sheet-form" id="task-sheet-save" class="sheet-header-btn sheet-header-primary">Done</button>
+      </div>
+      <form id="task-sheet-form" class="sheet-body" novalidate>
+        <div class="field-group">
+          <label for="task-sheet-input" class="field-label">Task</label>
+          <input
+            type="text"
+            id="task-sheet-input"
+            class="text-input"
+            placeholder="Task title"
+            autocomplete="off"
+          />
+          <p id="task-sheet-error" class="field-error hidden" role="alert">Item can't be empty</p>
+        </div>
+
+        <div class="field-group">
+          <label for="task-sheet-date" class="field-label">Due date</label>
+          <div class="sheet-quick-dates" role="group" aria-label="Quick due dates">
+            <button type="button" class="quick-date-chip" data-quick-date="today">Today</button>
+            <button type="button" class="quick-date-chip" data-quick-date="tomorrow">Tomorrow</button>
+            <button type="button" class="quick-date-chip" data-quick-date="week">Next week</button>
+            <button type="button" class="quick-date-chip" data-quick-date="clear">None</button>
+          </div>
+          <input type="date" id="task-sheet-date" class="text-input" aria-label="Pick due date" />
+        </div>
+
+        <button type="button" id="task-sheet-delete" class="sheet-delete-btn">Delete Task</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Delete List Confirmation Sheet -->
+  <div id="confirm-modal" class="modal-backdrop sheet-backdrop hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-desc">
+    <div class="modal-sheet bottom-sheet modal-alert">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <h2 id="confirm-modal-title" class="modal-title">Delete list?</h2>
+      <p id="confirm-modal-desc" class="modal-desc">This will permanently delete the list and all of its items.</p>
+      <div class="modal-actions modal-actions-split">
+        <button type="button" id="confirm-modal-cancel" class="btn btn-secondary">Cancel</button>
+        <button type="button" id="confirm-modal-confirm" class="btn btn-danger">Delete</button>
+      </div>
+    </div>
+  </div>
+
+    <!-- Floating Toast / Undo Bar -->
+  <div id="toast-container" class="toast-container" aria-live="assertive" aria-atomic="true"></div>
+
+  <script type="module" src="api.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
