@@ -28,14 +28,14 @@
         <div class="auth-header auth-stagger-1">
           <div class="brand-mark-wrap">
             <div class="brand-mark" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="9.25"></circle>
                 <path d="M8.5 12.2l2.4 2.5 4.8-5.1"></path>
               </svg>
             </div>
           </div>
-          <h1 class="auth-title">Tasks</h1>
-          <p id="auth-subtitle" class="auth-subtitle">Welcome back. Sign in to your lists.</p>
+          <h1 class="auth-title">Ready to Begin?</h1>
+          <p id="auth-subtitle" class="auth-subtitle">Join us or log in to manage your tasks and lists.</p>
         </div>
 
         <div id="auth-session-banner" class="inline-banner banner-warning hidden auth-stagger-2" role="status">
@@ -50,13 +50,13 @@
         <div class="auth-card auth-stagger-2">
           <div class="segmented-control auth-mode-toggle" role="tablist" aria-label="Account mode">
             <div class="segmented-thumb" id="auth-segmented-thumb" aria-hidden="true"></div>
-            <button type="button" role="tab" id="tab-login" class="segmented-btn active" aria-selected="true" data-mode="login">Log in</button>
-            <button type="button" role="tab" id="tab-signup" class="segmented-btn" aria-selected="false" data-mode="signup">Sign up</button>
+            <button type="button" role="tab" id="tab-login" class="segmented-btn active" aria-selected="true" data-mode="login">Log In</button>
+            <button type="button" role="tab" id="tab-signup" class="segmented-btn" aria-selected="false" data-mode="signup">Sign Up</button>
           </div>
 
           <form id="auth-form" class="auth-form" novalidate>
             <div class="field-group">
-              <label for="auth-email" class="field-label">Email address</label>
+              <label for="auth-email" class="field-label">Email</label>
               <div class="input-with-icon">
                 <svg class="input-leading-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <rect x="2.5" y="4.5" width="19" height="15" rx="3"></rect>
@@ -144,12 +144,16 @@
               <button type="button" id="auth-switch-shortcut" class="banner-link hidden">Log in</button>
             </div>
 
+            <div id="auth-options-row" class="auth-options-row">
+              <label class="auth-remember" for="auth-remember">
+                <input type="checkbox" id="auth-remember" class="auth-checkbox" />
+                <span>Remember me</span>
+              </label>
+              <button type="button" id="auth-forgot-btn" class="auth-forgot-btn">Forgot Password ?</button>
+            </div>
+
             <button type="submit" id="auth-submit-btn" class="btn btn-primary btn-full auth-submit-btn">
-              <span class="btn-label">Log in</span>
-              <svg class="btn-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <line x1="5" y1="12" x2="19" y2="12"></line>
-                <polyline points="12 5 19 12 12 19"></polyline>
-              </svg>
+              <span class="btn-label">Log In</span>
               <span class="btn-spinner hidden" aria-hidden="true"></span>
             </button>
           </form>

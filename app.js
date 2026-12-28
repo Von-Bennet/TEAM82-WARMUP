@@ -278,13 +278,17 @@
     updateSegmentedThumb(document.querySelector(".auth-mode-toggle"), $("auth-segmented-thumb"));
 
     const submitLabel = $("auth-submit-btn").querySelector(".btn-label");
-    submitLabel.textContent = mode === "signup" ? "Create account" : "Log in";
+    submitLabel.textContent = mode === "signup" ? "Sign Up" : "Log In";
     const subtitleEl = $("auth-subtitle");
     if (subtitleEl) {
       subtitleEl.textContent =
         mode === "signup"
-          ? "Create your account in seconds."
-          : "Welcome back. Sign in to your lists.";
+          ? "Create your account to manage your tasks and lists."
+          : "Join us or log in to manage your tasks and lists.";
+    }
+    const optionsRow = $("auth-options-row");
+    if (optionsRow) {
+      optionsRow.classList.toggle("hidden", mode === "signup");
     }
     $("auth-password").setAttribute(
       "autocomplete",
@@ -331,6 +335,14 @@
     clearAuthErrors();
 
     const email = $("auth-email").value.trim();
+    try {
+      const rememberCb = $("auth-remember");
+      if (rememberCb && rememberCb.checked && email) {
+        localStorage.setItem("tasks_remembered_email", email);
+      } else if (rememberCb && !rememberCb.checked) {
+        localStorage.removeItem("tasks_remembered_email");
+      }
+    } catch (_) {}
     const password = $("auth-password").value;
     let hasError = false;
 
@@ -1384,6 +1396,8 @@
     btn.disabled = true;
 
     const prevLists = state.lists.slice();
+    const targetList = state.lists.find((l) => l.id === listId);
+    const deletedName = targetList ? targetList.name : "List";
     const knownIds = (itemsCache.get(listId) || state.items).map((it) => it.id);
     const prevItems = state.items.slice();
     haptics.warning();
@@ -1401,6 +1415,7 @@
       state.mobilePane = "lists";
       renderWorkspace();
     }
+    showToast(`Deleted "${deletedName}"`);
 
     window.TodoAPI.lists.remove(listId, knownIds).catch((err) => {
       if (err.code === "UNAUTHORIZED") { handleSessionExpired(); return; }
@@ -1675,6 +1690,35 @@
       setAuthMode("login");
       $("auth-password").focus();
     });
+
+    const rememberCb = $("auth-remember");
+    if (rememberCb) {
+      try {
+        const savedEmail = localStorage.getItem("tasks_remembered_email");
+        if (savedEmail) {
+          $("auth-email").value = savedEmail;
+          rememberCb.checked = true;
+        }
+      } catch (_) {}
+      rememberCb.addEventListener("change", () => {
+        try {
+          if (!rememberCb.checked) localStorage.removeItem("tasks_remembered_email");
+        } catch (_) {}
+      });
+    }
+
+    const forgotBtn = $("auth-forgot-btn");
+    if (forgotBtn) {
+      forgotBtn.addEventListener("click", () => {
+        const emailVal = $("auth-email").value.trim();
+        if (!emailVal) {
+          $("auth-email").focus();
+          showToast("Enter your email address first.");
+          return;
+        }
+        showToast("Use your Firebase Auth console to reset passwords.");
+      });
+    }
 
     $("auth-form").addEventListener("submit", handleAuthSubmit);
 
