@@ -1711,9 +1711,25 @@
     }
   }
 
-  init(if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
-  });
-});
+  async function init() {
+    loadThemePref();
+    bindEvents();
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+
+    await waitForAPI();
+    const sessionUser = await window.TodoAPI.auth.getSession();
+    if (sessionUser) {
+      state.user = sessionUser;
+      await enterWorkspace();
+    } else {
+      showAuthView();
+    }
+  }
+
+  init();
 })();
