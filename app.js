@@ -81,8 +81,7 @@
     const anyOpen =
       !$("list-modal").classList.contains("hidden") ||
       !$("task-sheet-modal").classList.contains("hidden") ||
-      !$("confirm-modal").classList.contains("hidden") ||
-      !$("themes-modal").classList.contains("hidden");
+      !$("confirm-modal").classList.contains("hidden");
     document.body.classList.toggle("sheet-open", anyOpen);
   }
 
@@ -284,13 +283,19 @@
     if (subtitleEl) {
       subtitleEl.textContent =
         mode === "signup"
-          ? "Create your account to manage your tasks and lists."
-          : "Join us or log in to manage your tasks and lists.";
+          ? "Create your account to get started."
+          : "Keep your lists in sync.";
     }
     const optionsRow = $("auth-options-row");
     if (optionsRow) {
       optionsRow.classList.toggle("hidden", mode === "signup");
     }
+    const authForm = $("auth-form");
+    const resetForm = $("reset-form");
+    const modeToggle = document.querySelector(".auth-mode-toggle");
+    if (authForm) authForm.classList.remove("hidden");
+    if (resetForm) resetForm.classList.add("hidden");
+    if (modeToggle) modeToggle.classList.remove("hidden");
     $("auth-password").setAttribute(
       "autocomplete",
       mode === "signup" ? "new-password" : "current-password"
@@ -336,14 +341,6 @@
     clearAuthErrors();
 
     const email = $("auth-email").value.trim();
-    try {
-      const rememberCb = $("auth-remember");
-      if (rememberCb && rememberCb.checked && email) {
-        localStorage.setItem("tasks_remembered_email", email);
-      } else if (rememberCb && !rememberCb.checked) {
-        localStorage.removeItem("tasks_remembered_email");
-      }
-    } catch (_) {}
     const password = $("auth-password").value;
     let hasError = false;
 
@@ -1700,54 +1697,6 @@
   // Event Wiring
   // ========================================================================
 
-  const COLOR_THEME_KEY = "tasks_color_theme";
-  const TYPO_THEME_KEY = "tasks_typo_theme";
-
-  function applyThemes(colorTheme, typoTheme) {
-    const color = colorTheme === "dark" ? "dark" : "light";
-    const allowedTypos = ["standard", "tactile", "monolith", "chrome", "flight", "neon", "broadsheet"];
-    const typo = allowedTypos.includes(typoTheme) ? typoTheme : "standard";
-    document.documentElement.setAttribute("data-color-theme", color);
-    document.documentElement.setAttribute("data-typo-theme", typo);
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute("content", color === "dark" ? "#0D0D10" : "#F2F2F7");
-    document.querySelectorAll(".color-theme-pill").forEach((btn) => {
-      const active = btn.dataset.colorChoice === color;
-      btn.classList.toggle("active", active);
-      btn.setAttribute("aria-checked", String(active));
-    });
-    document.querySelectorAll(".typo-theme-card").forEach((btn) => {
-      const active = btn.dataset.typoChoice === typo;
-      btn.classList.toggle("active", active);
-      btn.setAttribute("aria-checked", String(active));
-    });
-  }
-
-  function loadSavedThemes() {
-    let color = "light";
-    let typo = "standard";
-    try {
-      color = localStorage.getItem(COLOR_THEME_KEY) || "light";
-      typo = localStorage.getItem(TYPO_THEME_KEY) || "standard";
-    } catch (_) {}
-    applyThemes(color, typo);
-  }
-
-  function openThemesModal() {
-    haptics.light();
-    const menu = $("mobile-account-menu");
-    if (menu) menu.classList.add("hidden");
-    const mobileBtn = $("mobile-account-btn");
-    if (mobileBtn) mobileBtn.setAttribute("aria-expanded", "false");
-    $("themes-modal").classList.remove("hidden");
-    syncSheetOpenState();
-  }
-
-  function closeThemesModal() {
-    $("themes-modal").classList.add("hidden");
-    syncSheetOpenState();
-  }
-
   function bindEvents() {
     // Collapsible 34pt header -> Sticky Frosted Glass Top Bar
     $("detail-pane").addEventListener("scroll", () => {
@@ -1769,39 +1718,69 @@
       $("auth-password").focus();
     });
 
-    const rememberCb = $("auth-remember");
-    if (rememberCb) {
-      try {
-        const savedEmail = localStorage.getItem("tasks_remembered_email");
-        if (savedEmail) {
-          $("auth-email").value = savedEmail;
-          rememberCb.checked = true;
-        }
-      } catch (_) {}
-      rememberCb.addEventListener("change", () => {
-        try {
-          if (!rememberCb.checked) localStorage.removeItem("tasks_remembered_email");
-        } catch (_) {}
-      });
+    const forgotBtn = $("auth-forgot-btn");
+    const resetForm = $("reset-form");
+    const resetEmailInput = $("reset-email");
+    const resetEmailErr = $("reset-email-error");
+    const resetBanner = $("reset-status-banner");
+    const resetStatusText = $("reset-status-text");
+    const resetBackBtn = $("reset-back-btn");
+    const resetSubmitBtn = $("reset-submit-btn");
+    const modeToggleEl = document.querySelector(".auth-mode-toggle");
+
+    function showResetView() {
+      $("auth-form").classList.add("hidden");
+      if (modeToggleEl) modeToggleEl.classList.add("hidden");
+      resetForm.classList.remove("hidden");
+      $("auth-subtitle").textContent = "Enter your email to receive a reset link.";
+      resetEmailInput.value = $("auth-email").value.trim();
+      resetEmailErr.classList.add("hidden");
+      resetBanner.classList.add("hidden");
+      resetBanner.classList.remove("banner-success", "banner-error");
+      resetEmailInput.focus();
     }
 
-    const forgotBtn = $("auth-forgot-btn");
-    if (forgotBtn) {
-      forgotBtn.addEventListener("click", async () => {
-        const emailVal = $("auth-email").value.trim();
-        if (!emailVal) {
-          $("auth-email").focus();
-          showToast("Enter your email address first.");
+    function hideResetView() {
+      resetForm.classList.add("hidden");
+      $("auth-form").classList.remove("hidden");
+      if (modeToggleEl) modeToggleEl.classList.remove("hidden");
+      setAuthMode("login");
+    }
+
+    if (forgotBtn && resetForm) {
+      forgotBtn.addEventListener("click", showResetView);
+    }
+    if (resetBackBtn) {
+      resetBackBtn.addEventListener("click", hideResetView);
+    }
+    if (resetForm) {
+      resetForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const emailVal = resetEmailInput.value.trim();
+        resetEmailErr.classList.add("hidden");
+        resetBanner.classList.add("hidden");
+        resetBanner.classList.remove("banner-success", "banner-error");
+        if (!emailVal || !emailVal.includes("@")) {
+          resetEmailErr.textContent = "Enter a valid email address.";
+          resetEmailErr.classList.remove("hidden");
+          resetEmailInput.focus();
           return;
         }
-        forgotBtn.disabled = true;
+        resetSubmitBtn.disabled = true;
+        const labelEl = resetSubmitBtn.querySelector(".btn-label");
+        if (labelEl) labelEl.textContent = "Sending...";
         try {
           await window.TodoAPI.auth.resetPassword(emailVal);
-          showToast("Password reset link sent. Check your inbox.");
+          resetBanner.classList.add("banner-success");
+          resetBanner.classList.remove("hidden");
+          resetStatusText.textContent = "Reset link sent. Check your inbox (and spam folder).";
         } catch (err) {
-          showToast(err.message || "Couldn't send reset email.", { type: "error" });
+          resetBanner.classList.add("banner-error");
+          resetBanner.classList.remove("hidden");
+          resetStatusText.textContent = err.message || "Couldn't send reset link. Please try again.";
         } finally {
-          forgotBtn.disabled = false;
+          resetSubmitBtn.disabled = false;
+          if (labelEl) labelEl.textContent = "Send reset link";
         }
       });
     }
@@ -1910,32 +1889,6 @@
       if (e.target === $("confirm-modal")) closeConfirmModal();
     });
 
-    // Themes modal
-    const mobileThemesBtn = $("mobile-themes-btn");
-    if (mobileThemesBtn) mobileThemesBtn.addEventListener("click", openThemesModal);
-    const desktopThemesBtn = $("desktop-themes-btn");
-    if (desktopThemesBtn) desktopThemesBtn.addEventListener("click", openThemesModal);
-    $("themes-modal-done").addEventListener("click", closeThemesModal);
-    $("themes-modal").addEventListener("click", (e) => {
-      if (e.target === $("themes-modal")) closeThemesModal();
-    });
-    document.querySelectorAll(".color-theme-pill").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        haptics.light();
-        const choice = btn.dataset.colorChoice;
-        try { localStorage.setItem(COLOR_THEME_KEY, choice); } catch (_) {}
-        applyThemes(choice, document.documentElement.getAttribute("data-typo-theme"));
-      });
-    });
-    document.querySelectorAll(".typo-theme-card").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        haptics.light();
-        const choice = btn.dataset.typoChoice;
-        try { localStorage.setItem(TYPO_THEME_KEY, choice); } catch (_) {}
-        applyThemes(document.documentElement.getAttribute("data-color-theme"), choice);
-      });
-    });
-
     // Filter tabs
     document.querySelectorAll(".filter-control .segmented-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -2015,7 +1968,6 @@
 
   async function init() {
     loadThemePref();
-    loadSavedThemes();
     bindEvents();
 
     if ("serviceWorker" in navigator) {

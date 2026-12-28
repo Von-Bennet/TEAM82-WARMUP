@@ -25,17 +25,9 @@
       </div>
 
       <div class="auth-container">
-        <div class="auth-header auth-stagger-1">
-          <div class="brand-mark-wrap">
-            <div class="brand-mark" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="9.25"></circle>
-                <path d="M8.5 12.2l2.4 2.5 4.8-5.1"></path>
-              </svg>
-            </div>
-          </div>
-          <h1 class="auth-title">Ready to Begin?</h1>
-          <p id="auth-subtitle" class="auth-subtitle">Join us or log in to manage your tasks and lists.</p>
+        <div class="auth-header">
+          <h1 class="auth-title">Tasks</h1>
+          <p id="auth-subtitle" class="auth-subtitle">Keep your lists in sync.</p>
         </div>
 
         <div id="auth-session-banner" class="inline-banner banner-warning hidden auth-stagger-2" role="status">
@@ -145,11 +137,7 @@
             </div>
 
             <div id="auth-options-row" class="auth-options-row">
-              <label class="auth-remember" for="auth-remember">
-                <input type="checkbox" id="auth-remember" class="auth-checkbox" />
-                <span>Remember me</span>
-              </label>
-              <button type="button" id="auth-forgot-btn" class="auth-forgot-btn">Forgot Password ?</button>
+              <button type="button" id="auth-forgot-btn" class="auth-forgot-btn">Forgot password?</button>
             </div>
 
             <button type="submit" id="auth-submit-btn" class="btn btn-primary btn-full auth-submit-btn">
@@ -158,6 +146,29 @@
             </button>
           </form>
 
+
+          <form id="reset-form" class="auth-form hidden" novalidate>
+            <div class="field-group">
+              <label for="reset-email" class="field-label">Email</label>
+              <input
+                type="email"
+                id="reset-email"
+                class="text-input"
+                placeholder="name@example.com"
+                autocomplete="email"
+                spellcheck="false"
+                required
+              />
+              <p id="reset-email-error" class="field-error hidden" role="alert"></p>
+            </div>
+            <div id="reset-status-banner" class="inline-banner hidden" role="status">
+              <span id="reset-status-text"></span>
+            </div>
+            <button type="submit" id="reset-submit-btn" class="btn btn-primary btn-full auth-submit-btn">
+              <span class="btn-label">Send reset link</span>
+            </button>
+            <button type="button" id="reset-back-btn" class="auth-back-link">Back to Log In</button>
+          </form>
         </div>
       </div>
     </section>
@@ -182,17 +193,7 @@
                   <div class="popover-email-row">
                     <span id="mobile-account-email" class="popover-email-text"></span>
                   </div>
-                  <div class="popover-divider"></div>
-                  <button type="button" id="mobile-themes-btn" class="popover-item" role="menuitem">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                      <circle cx="12" cy="12" r="9"></circle>
-                      <path d="M12 3a9 9 0 0 0 0 18 2 2 0 0 0 2-2v-1a2 2 0 0 1 2-2h1a4 4 0 0 0 4-4 9 9 0 0 0-9-9z"></path>
-                      <circle cx="8.5" cy="10.5" r="1"></circle>
-                      <circle cx="12" cy="7.5" r="1"></circle>
-                      <circle cx="15.5" cy="10.5" r="1"></circle>
-                    </svg>
-                    <span>Themes</span>
-                  </button>
+
                   <div class="popover-divider"></div>
                   <button type="button" id="mobile-logout-btn" class="popover-item popover-item-danger" role="menuitem">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -220,12 +221,6 @@
           <div class="desktop-account-row">
             <span id="account-avatar" class="account-avatar" aria-hidden="true">D</span>
             <span id="account-email" class="account-email"></span>
-            <button type="button" id="desktop-themes-btn" class="icon-btn" aria-label="Themes" title="Themes">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="9"></circle>
-                <path d="M12 3a9 9 0 0 0 0 18 2 2 0 0 0 2-2v-1a2 2 0 0 1 2-2h1a4 4 0 0 0 4-4 9 9 0 0 0-9-9z"></path>
-              </svg>
-            </button>
             <button type="button" id="logout-btn" class="icon-btn icon-btn-danger" aria-label="Log out" title="Log out">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
@@ -441,65 +436,6 @@
       <div class="modal-actions modal-actions-split">
         <button type="button" id="confirm-modal-cancel" class="btn btn-secondary">Cancel</button>
         <button type="button" id="confirm-modal-confirm" class="btn btn-danger">Delete</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Themes Sheet -->
-  <div id="themes-modal" class="modal-backdrop sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="themes-modal-title">
-    <div class="modal-sheet bottom-sheet themes-sheet-card">
-      <div class="sheet-grabber" aria-hidden="true"></div>
-      <div class="themes-sheet-header">
-        <h2 id="themes-modal-title" class="modal-title">Themes</h2>
-        <button type="button" id="themes-modal-done" class="btn btn-secondary btn-sm">Done</button>
-      </div>
-
-      <div class="themes-section">
-        <span class="themes-section-label">Color</span>
-        <div class="color-theme-grid" role="radiogroup" aria-label="Color theme">
-          <button type="button" class="color-theme-pill" data-color-choice="light">
-            <span class="color-swatch swatch-light" aria-hidden="true"></span>
-            <span>Light</span>
-          </button>
-          <button type="button" class="color-theme-pill" data-color-choice="dark">
-            <span class="color-swatch swatch-dark" aria-hidden="true"></span>
-            <span>Dark (Experimental)</span>
-          </button>
-        </div>
-      </div>
-
-      <div class="themes-section">
-        <span class="themes-section-label">Typography</span>
-        <div class="typo-theme-grid" role="radiogroup" aria-label="Typography theme">
-          <button type="button" class="typo-theme-card" data-typo-choice="standard">
-            <span class="typo-preview preview-standard">Aa</span>
-            <span class="typo-name">Standard</span>
-          </button>
-          <button type="button" class="typo-theme-card" data-typo-choice="tactile">
-            <span class="typo-preview preview-tactile">⠁⠃</span>
-            <span class="typo-name">Tactile Dot</span>
-          </button>
-          <button type="button" class="typo-theme-card" data-typo-choice="monolith">
-            <span class="typo-preview preview-monolith">AA</span>
-            <span class="typo-name">Monolith</span>
-          </button>
-          <button type="button" class="typo-theme-card" data-typo-choice="chrome">
-            <span class="typo-preview preview-chrome">Aa</span>
-            <span class="typo-name">Chrome 2000</span>
-          </button>
-          <button type="button" class="typo-theme-card" data-typo-choice="flight">
-            <span class="typo-preview preview-flight">01</span>
-            <span class="typo-name">Flight Deck</span>
-          </button>
-          <button type="button" class="typo-theme-card" data-typo-choice="neon">
-            <span class="typo-preview preview-neon">&gt;_</span>
-            <span class="typo-name">Signal Grid</span>
-          </button>
-          <button type="button" class="typo-theme-card" data-typo-choice="broadsheet">
-            <span class="typo-preview preview-broadsheet">Aa</span>
-            <span class="typo-name">Broadsheet</span>
-          </button>
-        </div>
       </div>
     </div>
   </div>

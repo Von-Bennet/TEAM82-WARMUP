@@ -1,4 +1,4 @@
-const CACHE_NAME = "tasks-shell-v9";
+const CACHE_NAME = "tasks-shell-v10";
 const APP_SHELL = [
   "./",
   "./index.html",

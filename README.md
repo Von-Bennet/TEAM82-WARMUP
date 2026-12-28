@@ -4,7 +4,7 @@ A responsive, Apple HIG-styled To-Do list web app with user accounts, real-time 
 
 ## Stack
 
-- **Frontend:** Vanilla HTML5, CSS3 (iOS system-grouped palette, light/dark mode, frosted glass blur, damped spring transitions, FLIP drag-to-reorder, swipe actions), and modular JavaScript.
+- **Frontend:** Vanilla HTML5, CSS3 (iOS system-grouped palette, light mode, frosted glass blur, damped spring transitions, FLIP drag-to-reorder, swipe actions), and modular JavaScript.
 - **Auth:** Firebase Authentication (Email/Password with persistent browser sessions).
 - **Database:** Cloud Firestore (`users/{uid}/lists/{listId}/items/{itemId}` with strict per-user security rules).
 - **Hosting:** Netlify (HTTPS, automatic SPA fallback, build-time config injection from environment variables).
@@ -16,7 +16,9 @@ A responsive, Apple HIG-styled To-Do list web app with user accounts, real-time 
 3. Under **Build > Firestore Database**, click **Create database** (start in production mode).
 4. Open the **Rules** tab in Firestore, paste the contents of `firestore.rules`, and click **Publish**.
 5. Click the gear icon > **Project settings > General > Your apps > Web (`</>`)**, register a web app, and copy the `firebaseConfig` values.
-6. (Optional for submission) Create a test account (`demo@example.com` / `password123`) under **Authentication > Users** or by signing up in the live app, and add one sample list with open and completed items.
+6. Test account for grading/review:
+   - **Email:** `demodaily@atf.com`
+   - **Password:** `demo1234`
 
 ## 2. Run Locally
 
