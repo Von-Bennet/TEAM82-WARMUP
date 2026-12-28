@@ -191,11 +191,13 @@ window.TodoAPI = {
     async getById(listId) {
       const user = requireUser();
       try {
-        const lSnap = await getDoc(listRef(user.uid, listId));
+        const [lSnap, iSnap] = await Promise.all([
+          getDoc(listRef(user.uid, listId)),
+          getDocs(itemsCol(user.uid, listId)),
+        ]);
         if (!lSnap.exists()) {
           throw createError("NOT_FOUND", "List not found.");
         }
-        const iSnap = await getDocs(itemsCol(user.uid, listId));
         const items = sortItems(
           iSnap.docs.map((d) => {
             const data = d.data();

@@ -86,72 +86,48 @@
   }
 
   // ========================================================================
-  // Theme Management (System / Light / Dark)
-  // ========================================================================
-
-  const systemDarkQuery = window.matchMedia("(prefers-color-scheme: dark)");
-
+  // Light mode only (Apple system-grouped aesthetic)
   function loadThemePref() {
+    document.documentElement.setAttribute("data-theme", "light");
+  }
+
+  // Instant List Items Cache (in-memory + localStorage for 0ms list opens)
+  const itemsCache = new Map();
+  let activeOpenSeq = 0;
+
+  function cacheKeyForUser(uid) {
+    return `tasks_items_cache_v1_${uid}`;
+  }
+
+  function hydrateItemsCache(uid) {
+    itemsCache.clear();
+    if (!uid) return;
     try {
-      const saved = localStorage.getItem(THEME_STORAGE_KEY);
-      if (saved === "light" || saved === "dark" || saved === "system") {
-        state.themePref = saved;
-      }
-    } catch (_) {
-      state.themePref = "system";
-    }
-    applyTheme();
+      const raw = localStorage.getItem(cacheKeyForUser(uid));
+      if (!raw) return;
+      const obj = JSON.parse(raw);
+      Object.entries(obj).forEach(([listId, listItems]) => {
+        if (Array.isArray(listItems)) itemsCache.set(listId, listItems);
+      });
+    } catch (_) {}
   }
 
-  function setThemePref(pref) {
-    haptics.light();
-    state.themePref = pref;
+  function persistItemsCache() {
+    if (!state.user?.id) return;
     try {
-      localStorage.setItem(THEME_STORAGE_KEY, pref);
-    } catch (_) {
-      // ignore
-    }
-    applyTheme();
+      const obj = {};
+      itemsCache.forEach((val, key) => {
+        obj[key] = val;
+      });
+      localStorage.setItem(cacheKeyForUser(state.user.id), JSON.stringify(obj));
+    } catch (_) {}
   }
 
-  function applyTheme() {
-    const resolved =
-      state.themePref === "system"
-        ? systemDarkQuery.matches
-          ? "dark"
-          : "light"
-        : state.themePref;
-    document.documentElement.setAttribute("data-theme", resolved);
-
-    document.querySelectorAll(".appearance-btn").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.themeChoice === state.themePref);
-    });
-
-    const authToggle = $("auth-theme-toggle");
-    if (authToggle) {
-      const slot = authToggle.querySelector(".theme-icon-slot");
-      const label = authToggle.querySelector(".theme-label");
-      const iconMap = { system: ICONS.auto, light: ICONS.sun, dark: ICONS.moon };
-      const labelMap = { system: "System", light: "Light", dark: "Dark" };
-      if (slot) slot.innerHTML = iconMap[state.themePref];
-      if (label) label.textContent = labelMap[state.themePref];
-    }
-
-    const mobileThemeBtn = $("mobile-theme-btn");
-    if (mobileThemeBtn) {
-      mobileThemeBtn.innerHTML = resolved === "dark" ? ICONS.sun : ICONS.moon;
-    }
+  function updateCacheForList(listId, items) {
+    if (!listId) return;
+    itemsCache.set(listId, items.map((it) => ({ ...it })));
+    persistItemsCache();
   }
-
-  function cycleThemePref() {
-    const order = ["system", "light", "dark"];
-    const next = order[(order.indexOf(state.themePref) + 1) % order.length];
-    setThemePref(next);
-  }
-
-  systemDarkQuery.addEventListener("change", () => {
-    if (state.themePref === "system") applyTheme();
-  });
 
   // ========================================================================
   // Segmented Control Sliding Thumb
@@ -428,6 +404,10 @@
     try {
       await window.TodoAPI.auth.logOut();
     } finally {
+      if (state.user?.id) {
+        try { localStorage.removeItem(cacheKeyForUser(state.user.id)); } catch (_) {}
+      }
+      itemsCache.clear();
       state.user = null;
       state.lists = [];
       state.items = [];
@@ -448,8 +428,12 @@
     $("workspace-view").classList.remove("hidden");
 
     const email = state.user?.email || "";
+    const initial = (email.charAt(0) || "U").toUpperCase();
     $("account-email").textContent = email;
-    $("account-avatar").textContent = (email.charAt(0) || "U").toUpperCase();
+    $("account-avatar").textContent = initial;
+    if ($("mobile-account-btn")) $("mobile-account-btn").textContent = initial;
+    if ($("mobile-account-email")) $("mobile-account-email").textContent = email;
+    hydrateItemsCache(state.user?.id);
 
     await loadLists();
 
@@ -482,7 +466,15 @@
     }
   }
 
+  function renderLoadingSkeleton() {
+    const ul = $("items-ul");
+    const emptyEl = $("items-empty-state");
+    emptyEl.classList.add("hidden");
+    ul.innerHTML = `<li class="skeleton-card"></li><li class="skeleton-card"></li><li class="skeleton-card"></li>`;
+  }
+
   async function openList(listId, { showDetailOnMobile = true } = {}) {
+    const seq = ++activeOpenSeq;
     state.editingItemId = null;
     state.openSwipeId = null;
     state.activeListId = listId;
@@ -497,30 +489,50 @@
     if (detailPane) detailPane.scrollTop = 0;
     $("sticky-nav").classList.remove("is-scrolled");
 
+    // 1. Render INSTANTLY (0ms): show cached items if available, else skeleton shimmer
+    const cached = itemsCache.get(listId);
+    if (cached) {
+      state.items = cached.map((it) => ({ ...it }));
+      renderWorkspace();
+    } else {
+      state.items = [];
+      renderWorkspace();
+      renderLoadingSkeleton();
+    }
+
+    requestAnimationFrame(() => {
+      updateSegmentedThumb(document.querySelector(".filter-control"), $("filter-segmented-thumb"));
+    });
+
+    // 2. Revalidate from Firestore silently in the background
     try {
       const { list, items } = await window.TodoAPI.lists.getById(listId);
+      if (seq !== activeOpenSeq) return; // User already tapped another list
+
       state.items = items;
+      updateCacheForList(listId, items);
       const idx = state.lists.findIndex((l) => l.id === list.id);
       if (idx !== -1) state.lists[idx] = list;
       state.activeListNotFound = false;
+      renderWorkspace();
     } catch (err) {
+      if (seq !== activeOpenSeq) return;
       if (err.code === "UNAUTHORIZED") {
         state.intendedListId = listId;
         handleSessionExpired();
         return;
       }
       if (err.code === "NOT_FOUND") {
+        itemsCache.delete(listId);
+        persistItemsCache();
         state.items = [];
         state.activeListNotFound = true;
-      } else {
+        renderWorkspace();
+      } else if (!cached) {
         showToast(err.message || "Couldn't open list.", { type: "error" });
+        renderWorkspace();
       }
     }
-
-    renderWorkspace();
-    requestAnimationFrame(() => {
-      updateSegmentedThumb(document.querySelector(".filter-control"), $("filter-segmented-thumb"));
-    });
   }
 
   function sortItemsLocally(items) {
@@ -538,6 +550,7 @@
       listObj.openCount = openCount;
       listObj.totalCount = state.items.length;
     }
+    updateCacheForList(state.activeListId, state.items);
   }
 
   // ========================================================================
@@ -615,6 +628,13 @@
 
       btn.appendChild(nameSpan);
       btn.appendChild(rightSpan);
+      btn.addEventListener("mouseenter", () => {
+        if (!itemsCache.has(list.id) && window.TodoAPI) {
+          window.TodoAPI.lists.getById(list.id)
+            .then(({ items }) => updateCacheForList(list.id, items))
+            .catch(() => {});
+        }
+      });
       btn.addEventListener("click", () => {
         haptics.light();
         openList(list.id, { showDetailOnMobile: true });
@@ -1481,8 +1501,10 @@
   // ========================================================================
 
   function closeAccountMenu() {
-    $("account-menu").classList.add("hidden");
-    $("account-menu-btn").setAttribute("aria-expanded", "false");
+    const mobileMenu = $("mobile-account-menu");
+    const mobileBtn = $("mobile-account-btn");
+    if (mobileMenu) mobileMenu.classList.add("hidden");
+    if (mobileBtn) mobileBtn.setAttribute("aria-expanded", "false");
   }
 
   function updateComposerDateChip() {
@@ -1558,13 +1580,6 @@
       $("toggle-confirm-password-btn").setAttribute("aria-label", isHidden ? "Hide confirm password" : "Show confirm password");
       $("toggle-confirm-password-btn").querySelector(".eye-open").classList.toggle("hidden", isHidden);
       $("toggle-confirm-password-btn").querySelector(".eye-closed").classList.toggle("hidden", !isHidden);
-    });
-
-    // Theme toggles
-    $("auth-theme-toggle").addEventListener("click", cycleThemePref);
-    $("mobile-theme-btn").addEventListener("click", cycleThemePref);
-    document.querySelectorAll(".appearance-btn").forEach((btn) => {
-      btn.addEventListener("click", () => setThemePref(btn.dataset.themeChoice));
     });
 
     // Lists actions
@@ -1658,21 +1673,27 @@
       updateComposerDateChip();
     });
 
-    // Account popover
-    $("account-menu-btn").addEventListener("click", (e) => {
-      e.stopPropagation();
-      haptics.light();
-      const menu = $("account-menu");
-      const open = menu.classList.toggle("hidden") === false;
-      $("account-menu-btn").setAttribute("aria-expanded", String(open));
-    });
+    // Mobile top-right avatar account menu
+    const mobileAcctBtn = $("mobile-account-btn");
+    const mobileAcctMenu = $("mobile-account-menu");
+    if (mobileAcctBtn && mobileAcctMenu) {
+      mobileAcctBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        haptics.light();
+        const isOpen = mobileAcctMenu.classList.toggle("hidden") === false;
+        mobileAcctBtn.setAttribute("aria-expanded", String(isOpen));
+      });
+    }
 
     document.addEventListener("click", (e) => {
-      if (!e.target.closest(".sidebar-footer")) {
+      if (!e.target.closest(".mobile-avatar-wrap")) {
         closeAccountMenu();
       }
     });
 
+    if ($("mobile-logout-btn")) {
+      $("mobile-logout-btn").addEventListener("click", handleLogOut);
+    }
     $("logout-btn").addEventListener("click", handleLogOut);
 
     document.addEventListener("keydown", (e) => {
@@ -1695,20 +1716,6 @@
     return new Promise((resolve) => {
       window.addEventListener("todoapi:ready", () => resolve(window.TodoAPI), { once: true });
     });
-  }
-
-  async function init() {
-    loadThemePref();
-    bindEvents();
-
-    await waitForAPI();
-    const sessionUser = await window.TodoAPI.auth.getSession();
-    if (sessionUser) {
-      state.user = sessionUser;
-      await enterWorkspace();
-    } else {
-      showAuthView();
-    }
   }
 
   async function init() {
