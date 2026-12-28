@@ -1202,32 +1202,53 @@
     const saveBtn = $("list-modal-save");
     saveBtn.disabled = true;
 
-    try {
-      if (state.listModalMode === "rename") {
-        const updated = await window.TodoAPI.lists.rename(state.activeListId, { name });
-        const idx = state.lists.findIndex((l) => l.id === updated.id);
-        if (idx !== -1) state.lists[idx] = updated;
-        haptics.success();
-        closeListModal();
-        renderWorkspace();
-      } else {
-        const created = await window.TodoAPI.lists.create({ name });
-        state.lists.push(created);
-        haptics.success();
-        closeListModal();
-        await openList(created.id, { showDetailOnMobile: true });
-      }
-    } catch (err) {
-      if (err.code === "UNAUTHORIZED") {
-        handleSessionExpired();
-        return;
-      }
-      haptics.warning();
-      input.classList.add("input-invalid");
-      errEl.textContent = err.message || "Couldn't save list.";
-      errEl.classList.remove("hidden");
-    } finally {
+    if (state.listModalMode === "rename") {
+      const listId = state.activeListId;
+      const listObj = state.lists.find((l) => l.id === listId);
+      const prevName = listObj ? listObj.name : "";
+      if (listObj) listObj.name = name;
+      haptics.success();
+      closeListModal();
+      renderWorkspace();
       saveBtn.disabled = false;
+
+      window.TodoAPI.lists.rename(listId, { name }).catch((err) => {
+        if (err.code === "UNAUTHORIZED") { handleSessionExpired(); return; }
+        if (listObj) listObj.name = prevName;
+        renderWorkspace();
+        showToast(err.message || "Couldn't rename list.", { type: "error" });
+      });
+    } else {
+      const tempId = `temp_list_${Date.now()}`;
+      const order = state.lists.length;
+      const tempList = { id: tempId, name, openCount: 0, totalCount: 0 };
+      state.lists.push(tempList);
+      itemsCache.set(tempId, []);
+      haptics.success();
+      closeListModal();
+      state.activeListId = tempId;
+      state.items = [];
+      state.mobilePane = "detail";
+      renderWorkspace();
+      saveBtn.disabled = false;
+
+      try {
+        const created = await window.TodoAPI.lists.create({ name, order });
+        const idx = state.lists.findIndex((l) => l.id === tempId);
+        if (idx !== -1) state.lists[idx] = created;
+        itemsCache.delete(tempId);
+        itemsCache.set(created.id, []);
+        persistItemsCache();
+        if (state.activeListId === tempId) state.activeListId = created.id;
+        renderSidebar();
+      } catch (err) {
+        if (err.code === "UNAUTHORIZED") { handleSessionExpired(); return; }
+        state.lists = state.lists.filter((l) => l.id !== tempId);
+        itemsCache.delete(tempId);
+        if (state.activeListId === tempId) state.activeListId = state.lists[0]?.id || null;
+        renderWorkspace();
+        showToast(err.message || "Couldn't create list.", { type: "error" });
+      }
     }
   }
 
@@ -1279,27 +1300,30 @@
       return;
     }
 
-    try {
-      const updated = await window.TodoAPI.items.update(state.activeListId, itemId, {
-        text: nextText,
-        dueDate: nextDueDate,
-      });
-      const idx = state.items.findIndex((it) => it.id === itemId);
-      if (idx !== -1) state.items[idx] = updated;
-      haptics.success();
-      closeTaskSheet();
+    const listId = state.activeListId;
+    const item = state.items.find((it) => it.id === itemId);
+    if (!item) return;
+    const prevText = item.text;
+    const prevDue = item.dueDate;
+
+    item.text = nextText;
+    item.dueDate = nextDueDate;
+    updateCacheForList(listId, state.items);
+    haptics.success();
+    closeTaskSheet();
+    renderWorkspace();
+
+    window.TodoAPI.items.update(listId, itemId, {
+      text: nextText,
+      dueDate: nextDueDate,
+    }).catch((err) => {
+      if (err.code === "UNAUTHORIZED") { handleSessionExpired(); return; }
+      item.text = prevText;
+      item.dueDate = prevDue;
+      updateCacheForList(listId, state.items);
       renderWorkspace();
-    } catch (err) {
-      if (err.code === "UNAUTHORIZED") {
-        handleSessionExpired();
-        return;
-      }
-      haptics.warning();
-      input.classList.add("input-invalid");
-      errEl.textContent = err.message || "Couldn't save item.";
-      errEl.classList.remove("hidden");
-      input.focus();
-    }
+      showToast(err.message || "Couldn't save item.", { type: "error" });
+    });
   }
 
   // ========================================================================
@@ -1327,30 +1351,33 @@
     const btn = $("confirm-modal-confirm");
     btn.disabled = true;
 
-    try {
-      await window.TodoAPI.lists.remove(listId);
-      haptics.warning();
-      state.lists = state.lists.filter((l) => l.id !== listId);
-      closeConfirmModal();
+    const prevLists = state.lists.slice();
+    const knownIds = (itemsCache.get(listId) || state.items).map((it) => it.id);
+    const prevItems = state.items.slice();
+    haptics.warning();
+    state.lists = state.lists.filter((l) => l.id !== listId);
+    itemsCache.delete(listId);
+    persistItemsCache();
+    closeConfirmModal();
+    btn.disabled = false;
 
-      if (state.lists.length > 0 && window.innerWidth >= 768) {
-        await openList(state.lists[0].id, { showDetailOnMobile: false });
-      } else {
-        state.activeListId = null;
-        state.items = [];
-        state.mobilePane = "lists";
-        renderWorkspace();
-      }
-    } catch (err) {
-      if (err.code === "UNAUTHORIZED") {
-        handleSessionExpired();
-        return;
-      }
-      closeConfirmModal();
-      showToast(err.message || "Couldn't delete list.", { type: "error" });
-    } finally {
-      btn.disabled = false;
+    if (state.lists.length > 0 && window.innerWidth >= 768) {
+      openList(state.lists[0].id, { showDetailOnMobile: false });
+    } else {
+      state.activeListId = null;
+      state.items = [];
+      state.mobilePane = "lists";
+      renderWorkspace();
     }
+
+    window.TodoAPI.lists.remove(listId, knownIds).catch((err) => {
+      if (err.code === "UNAUTHORIZED") { handleSessionExpired(); return; }
+      state.lists = prevLists;
+      itemsCache.set(listId, prevItems);
+      persistItemsCache();
+      renderWorkspace();
+      showToast(err.message || "Couldn't delete list.", { type: "error" });
+    });
   }
 
   // ========================================================================
@@ -1381,31 +1408,55 @@
     const addBtn = $("add-item-btn");
     addBtn.disabled = true;
 
+    const listId = state.activeListId;
+    const tempId = `temp_item_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const order = state.items.filter((it) => !it.done).length;
+    const optimisticItem = {
+      id: tempId,
+      listId,
+      userId: state.user?.id || "",
+      text,
+      done: false,
+      dueDate,
+      order,
+    };
+
+    haptics.light();
+    state.items.push(optimisticItem);
+    state.newlyAddedId = tempId;
+    input.value = "";
+    dateInput.value = "";
+    updateComposerDateChip();
+    syncActiveListOpenCount();
+    renderSidebar();
+    $("active-list-count").textContent = `${state.items.filter((it) => !it.done).length} open`;
+    renderItems({ useFLIP: true });
+    input.focus();
+    addBtn.disabled = false;
+
     try {
-      const created = await window.TodoAPI.items.add(state.activeListId, { text, dueDate });
-      haptics.light();
-      state.items.push(created);
-      state.newlyAddedId = created.id;
-      input.value = "";
-      dateInput.value = "";
-      updateComposerDateChip();
-      syncActiveListOpenCount();
-      renderSidebar();
-      $("active-list-count").textContent = `${state.items.filter((it) => !it.done).length} open`;
-      renderItems({ useFLIP: true });
-      input.focus();
-    } catch (err) {
-      if (err.code === "UNAUTHORIZED") {
-        handleSessionExpired();
-        return;
+      const created = await window.TodoAPI.items.add(listId, { text, dueDate, order });
+      const idx = state.items.findIndex((it) => it.id === tempId);
+      if (idx !== -1) {
+        state.items[idx] = { ...state.items[idx], id: created.id };
+        const el = document.querySelector(`.item-swipe-shell[data-item-id="${tempId}"]`);
+        if (el) el.dataset.itemId = created.id;
+        const row = document.querySelector(`.item-row[data-item-id="${tempId}"]`);
+        if (row) row.dataset.itemId = created.id;
       }
+      updateCacheForList(listId, state.items);
+    } catch (err) {
+      if (err.code === "UNAUTHORIZED") { handleSessionExpired(); return; }
       haptics.warning();
+      state.items = state.items.filter((it) => it.id !== tempId);
+      syncActiveListOpenCount();
+      renderWorkspace();
+      input.value = text;
+      dateInput.value = dueDate || "";
+      updateComposerDateChip();
       card.classList.add("composer-invalid");
       errEl.textContent = err.message || "Couldn't add item. Please try again.";
       errEl.classList.remove("hidden");
-      input.focus();
-    } finally {
-      addBtn.disabled = false;
     }
   }
 
@@ -1428,17 +1479,17 @@
     renderClearCompletedButton();
 
     try {
-      await window.TodoAPI.items.remove(listId, itemId);
+      await window.TodoAPI.items.remove(listId, itemId, Boolean(removed.done));
       showToast("Item deleted", {
         onUndo: async () => {
           try {
-            const restored = await window.TodoAPI.items.restoreMany(listId, [removed]);
             if (state.activeListId === listId) {
-              state.items = restored;
+              state.items.push(removed);
               state.newlyAddedId = removed.id;
               syncActiveListOpenCount();
               renderWorkspace();
             }
+            await window.TodoAPI.items.restoreMany(listId, [removed]);
           } catch (err) {
             if (err.code === "UNAUTHORIZED") handleSessionExpired();
           }
@@ -1468,17 +1519,17 @@
     renderWorkspace();
 
     try {
-      await window.TodoAPI.items.clearCompleted(listId);
+      await window.TodoAPI.items.clearCompleted(listId, completedSnapshot.map((it) => it.id));
       const count = completedSnapshot.length;
       showToast(`Cleared ${count} completed ${count === 1 ? "item" : "items"}`, {
         onUndo: async () => {
           try {
-            const restored = await window.TodoAPI.items.restoreMany(listId, completedSnapshot);
             if (state.activeListId === listId) {
-              state.items = restored;
+              state.items = state.items.concat(completedSnapshot);
               syncActiveListOpenCount();
               renderWorkspace();
             }
+            await window.TodoAPI.items.restoreMany(listId, completedSnapshot);
           } catch (err) {
             if (err.code === "UNAUTHORIZED") handleSessionExpired();
           }

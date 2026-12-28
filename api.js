@@ -1,7 +1,7 @@
 /* ==========================================================================
-   api.js — Real Firebase Backend Adapter (Auth + Cloud Firestore)
-   Uses official Firebase JS SDK v11 via HTTPS ESM CDN (zero npm build needed).
-   Exposes the exact same window.TodoAPI contract expected by app.js.
+   api.js — Zero-Lag Firebase Backend Adapter (Auth + Cloud Firestore)
+   Eliminates redundant getDoc()/getDocs() round-trips before every write.
+   Uses single atomic writeBatch/updateDoc calls for instant responsiveness.
    ========================================================================== */
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
@@ -21,9 +21,7 @@ import {
   getDoc,
   getDocs,
   addDoc,
-  setDoc,
   updateDoc,
-  deleteDoc,
   writeBatch,
   query,
   orderBy,
@@ -37,7 +35,6 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-// Keep user signed in across refreshes until logout or expiration
 setPersistence(auth, browserLocalPersistence).catch(() => {});
 
 function createError(code, message) {
@@ -83,27 +80,14 @@ function mapFirestoreError(err) {
 
 function requireUser() {
   const user = auth.currentUser;
-  if (!user) {
-    throw createError("UNAUTHORIZED", "Session expired. Log in to continue.");
-  }
+  if (!user) throw createError("UNAUTHORIZED", "Session expired. Log in to continue.");
   return user;
 }
 
-function listsCol(uid) {
-  return collection(db, "users", uid, "lists");
-}
-
-function listRef(uid, listId) {
-  return doc(db, "users", uid, "lists", listId);
-}
-
-function itemsCol(uid, listId) {
-  return collection(db, "users", uid, "lists", listId, "items");
-}
-
-function itemRef(uid, listId, itemId) {
-  return doc(db, "users", uid, "lists", listId, "items", itemId);
-}
+const listsCol = (uid) => collection(db, "users", uid, "lists");
+const listRef = (uid, listId) => doc(db, "users", uid, "lists", listId);
+const itemsCol = (uid, listId) => collection(db, "users", uid, "lists", listId, "items");
+const itemRef = (uid, listId, itemId) => doc(db, "users", uid, "lists", listId, "items", itemId);
 
 function sortItems(items) {
   return items.slice().sort((a, b) => {
@@ -135,7 +119,6 @@ window.TodoAPI = {
       if (rawPassword.length < 6) {
         throw createError("VALIDATION", "Password must be at least 6 characters.");
       }
-
       try {
         const cred = await createUserWithEmailAndPassword(auth, cleanEmail, rawPassword);
         return { id: cred.user.uid, email: cred.user.email };
@@ -149,7 +132,6 @@ window.TodoAPI = {
       const rawPassword = String(password || "");
       if (!cleanEmail) throw createError("VALIDATION", "Email is required.");
       if (!rawPassword) throw createError("VALIDATION", "Password is required.");
-
       try {
         const cred = await signInWithEmailAndPassword(auth, cleanEmail, rawPassword);
         return { id: cred.user.uid, email: cred.user.email };
@@ -191,13 +173,13 @@ window.TodoAPI = {
     async getById(listId) {
       const user = requireUser();
       try {
+        // Parallel fetch: list doc + items collection in one round-trip
         const [lSnap, iSnap] = await Promise.all([
           getDoc(listRef(user.uid, listId)),
           getDocs(itemsCol(user.uid, listId)),
         ]);
-        if (!lSnap.exists()) {
-          throw createError("NOT_FOUND", "List not found.");
-        }
+        if (!lSnap.exists()) throw createError("NOT_FOUND", "List not found.");
+
         const items = sortItems(
           iSnap.docs.map((d) => {
             const data = d.data();
@@ -214,20 +196,15 @@ window.TodoAPI = {
         );
         const openCount = items.filter((it) => !it.done).length;
         const totalCount = items.length;
-
-        // Keep denormalized counts accurate if they ever drift
         const lData = lSnap.data();
+
+        // Fire-and-forget count reconciliation if drifted
         if (lData.openCount !== openCount || lData.totalCount !== totalCount) {
           updateDoc(listRef(user.uid, listId), { openCount, totalCount }).catch(() => {});
         }
 
         return {
-          list: {
-            id: lSnap.id,
-            name: lData.name || "Untitled",
-            openCount,
-            totalCount,
-          },
+          list: { id: lSnap.id, name: lData.name || "Untitled", openCount, totalCount },
           items,
         };
       } catch (err) {
@@ -236,16 +213,14 @@ window.TodoAPI = {
       }
     },
 
-    async create({ name }) {
+    async create({ name, order = 0 }) {
       const user = requireUser();
       const cleanName = String(name || "").trim();
       if (!cleanName) throw createError("VALIDATION", "Name can't be empty");
-
       try {
-        const existing = await getDocs(listsCol(user.uid));
         const ref = await addDoc(listsCol(user.uid), {
           name: cleanName,
-          order: existing.size,
+          order: Number(order),
           openCount: 0,
           totalCount: 0,
           createdAt: serverTimestamp(),
@@ -260,69 +235,50 @@ window.TodoAPI = {
       const user = requireUser();
       const cleanName = String(name || "").trim();
       if (!cleanName) throw createError("VALIDATION", "Name can't be empty");
-
       try {
-        const ref = listRef(user.uid, listId);
-        const snap = await getDoc(ref);
-        if (!snap.exists()) throw createError("NOT_FOUND", "List not found.");
-        await updateDoc(ref, { name: cleanName });
-        const data = snap.data();
-        return {
-          id: listId,
-          name: cleanName,
-          openCount: Number(data.openCount || 0),
-          totalCount: Number(data.totalCount || 0),
-        };
+        // Direct write — no extra getDoc() round-trip
+        await updateDoc(listRef(user.uid, listId), { name: cleanName });
+        return { id: listId, name: cleanName };
       } catch (err) {
-        if (err.code) throw err;
         throw mapFirestoreError(err);
       }
     },
 
-    async remove(listId) {
+    async remove(listId, knownItemIds = null) {
       const user = requireUser();
       try {
-        const lRef = listRef(user.uid, listId);
-        const lSnap = await getDoc(lRef);
-        if (!lSnap.exists()) throw createError("NOT_FOUND", "List not found.");
-
-        const iSnap = await getDocs(itemsCol(user.uid, listId));
         const batch = writeBatch(db);
-        iSnap.docs.forEach((d) => batch.delete(d.ref));
-        batch.delete(lRef);
+        if (Array.isArray(knownItemIds)) {
+          knownItemIds.forEach((id) => batch.delete(itemRef(user.uid, listId, id)));
+        } else {
+          const iSnap = await getDocs(itemsCol(user.uid, listId));
+          iSnap.docs.forEach((d) => batch.delete(d.ref));
+        }
+        batch.delete(listRef(user.uid, listId));
         await batch.commit();
         return true;
       } catch (err) {
-        if (err.code) throw err;
         throw mapFirestoreError(err);
       }
     },
   },
 
   items: {
-    async add(listId, { text, dueDate = null }) {
+    async add(listId, { text, dueDate = null, order = 0 }) {
       const user = requireUser();
       const cleanText = String(text || "").trim();
       if (!cleanText) throw createError("VALIDATION", "Item can't be empty");
-
       try {
-        const lSnap = await getDoc(listRef(user.uid, listId));
-        if (!lSnap.exists()) throw createError("NOT_FOUND", "List not found.");
-
-        const existingItems = await getDocs(itemsCol(user.uid, listId));
-        const openCount = existingItems.docs.filter((d) => !d.data().done).length;
-
+        // Single atomic batch — zero pre-reads
         const newDocRef = doc(itemsCol(user.uid, listId));
-        const payload = {
+        const batch = writeBatch(db);
+        batch.set(newDocRef, {
           text: cleanText,
           done: false,
           dueDate: dueDate || null,
-          order: openCount,
+          order: Number(order),
           createdAt: serverTimestamp(),
-        };
-
-        const batch = writeBatch(db);
-        batch.set(newDocRef, payload);
+        });
         batch.update(listRef(user.uid, listId), {
           openCount: increment(1),
           totalCount: increment(1),
@@ -336,10 +292,9 @@ window.TodoAPI = {
           text: cleanText,
           done: false,
           dueDate: dueDate || null,
-          order: openCount,
+          order: Number(order),
         };
       } catch (err) {
-        if (err.code) throw err;
         throw mapFirestoreError(err);
       }
     },
@@ -348,104 +303,47 @@ window.TodoAPI = {
       const user = requireUser();
       const cleanText = String(text || "").trim();
       if (!cleanText) throw createError("VALIDATION", "Item can't be empty");
-
       try {
-        const ref = itemRef(user.uid, listId, itemId);
-        const snap = await getDoc(ref);
-        if (!snap.exists()) throw createError("NOT_FOUND", "Item not found.");
-
+        // Single updateDoc — zero pre-reads
         const updates = { text: cleanText };
         if (dueDate !== undefined) updates.dueDate = dueDate || null;
-        await updateDoc(ref, updates);
-
-        const data = snap.data();
-        return {
-          id: itemId,
-          listId,
-          userId: user.uid,
-          text: cleanText,
-          done: Boolean(data.done),
-          dueDate: dueDate !== undefined ? dueDate || null : data.dueDate || null,
-          order: Number(data.order ?? 0),
-        };
+        await updateDoc(itemRef(user.uid, listId, itemId), updates);
+        return { id: itemId, listId, text: cleanText, dueDate: dueDate || null };
       } catch (err) {
-        if (err.code) throw err;
         throw mapFirestoreError(err);
       }
     },
 
     async toggle(listId, itemId, done) {
       const user = requireUser();
+      const nextDone = Boolean(done);
       try {
-        const ref = itemRef(user.uid, listId, itemId);
-        const snap = await getDoc(ref);
-        if (!snap.exists()) throw createError("NOT_FOUND", "Item not found.");
-
-        const prevDone = Boolean(snap.data().done);
-        const nextDone = Boolean(done);
-        if (prevDone === nextDone) {
-          const data = snap.data();
-          return {
-            id: itemId,
-            listId,
-            userId: user.uid,
-            text: data.text || "",
-            done: nextDone,
-            dueDate: data.dueDate || null,
-            order: Number(data.order ?? 0),
-          };
-        }
-
+        // Single atomic batch — zero pre-reads
         const batch = writeBatch(db);
-        batch.update(ref, { done: nextDone });
+        batch.update(itemRef(user.uid, listId, itemId), { done: nextDone });
         batch.update(listRef(user.uid, listId), {
           openCount: increment(nextDone ? -1 : 1),
         });
         await batch.commit();
-
-        const data = snap.data();
-        return {
-          id: itemId,
-          listId,
-          userId: user.uid,
-          text: data.text || "",
-          done: nextDone,
-          dueDate: data.dueDate || null,
-          order: Number(data.order ?? 0),
-        };
+        return { id: itemId, listId, done: nextDone };
       } catch (err) {
-        if (err.code) throw err;
         throw mapFirestoreError(err);
       }
     },
 
-    async remove(listId, itemId) {
+    async remove(listId, itemId, wasDone = false) {
       const user = requireUser();
       try {
-        const ref = itemRef(user.uid, listId, itemId);
-        const snap = await getDoc(ref);
-        if (!snap.exists()) throw createError("NOT_FOUND", "Item not found.");
-
-        const data = snap.data();
+        // Single atomic batch — zero pre-reads
         const batch = writeBatch(db);
-        batch.delete(ref);
+        batch.delete(itemRef(user.uid, listId, itemId));
         batch.update(listRef(user.uid, listId), {
-          openCount: increment(data.done ? 0 : -1),
+          openCount: increment(wasDone ? 0 : -1),
           totalCount: increment(-1),
         });
         await batch.commit();
-
-        return {
-          id: itemId,
-          listId,
-          userId: user.uid,
-          text: data.text || "",
-          done: Boolean(data.done),
-          dueDate: data.dueDate || null,
-          order: Number(data.order ?? 0),
-        };
+        return true;
       } catch (err) {
-        if (err.code) throw err;
         throw mapFirestoreError(err);
       }
     },
@@ -456,10 +354,8 @@ window.TodoAPI = {
         const batch = writeBatch(db);
         let openDelta = 0;
         let totalDelta = 0;
-
         for (const it of itemsToRestore) {
-          const ref = itemRef(user.uid, listId, it.id);
-          batch.set(ref, {
+          batch.set(itemRef(user.uid, listId, it.id), {
             text: it.text || "",
             done: Boolean(it.done),
             dueDate: it.dueDate || null,
@@ -469,7 +365,6 @@ window.TodoAPI = {
           totalDelta += 1;
           if (!it.done) openDelta += 1;
         }
-
         if (totalDelta > 0) {
           batch.update(listRef(user.uid, listId), {
             openCount: increment(openDelta),
@@ -477,22 +372,7 @@ window.TodoAPI = {
           });
         }
         await batch.commit();
-
-        const snap = await getDocs(itemsCol(user.uid, listId));
-        return sortItems(
-          snap.docs.map((d) => {
-            const data = d.data();
-            return {
-              id: d.id,
-              listId,
-              userId: user.uid,
-              text: data.text || "",
-              done: Boolean(data.done),
-              dueDate: data.dueDate || null,
-              order: Number(data.order ?? 0),
-            };
-          })
-        );
+        return true;
       } catch (err) {
         throw mapFirestoreError(err);
       }
@@ -512,32 +392,28 @@ window.TodoAPI = {
       }
     },
 
-    async clearCompleted(listId) {
+    async clearCompleted(listId, completedIds = null) {
       const user = requireUser();
       try {
-        const snap = await getDocs(itemsCol(user.uid, listId));
-        const completedDocs = snap.docs.filter((d) => Boolean(d.data().done));
-        if (completedDocs.length === 0) return [];
-
         const batch = writeBatch(db);
-        const removed = completedDocs.map((d) => {
-          batch.delete(d.ref);
-          const data = d.data();
-          return {
-            id: d.id,
-            listId,
-            userId: user.uid,
-            text: data.text || "",
-            done: true,
-            dueDate: data.dueDate || null,
-            order: Number(data.order ?? 0),
-          };
-        });
-        batch.update(listRef(user.uid, listId), {
-          totalCount: increment(-completedDocs.length),
-        });
-        await batch.commit();
-        return removed;
+        let count = 0;
+        if (Array.isArray(completedIds) && completedIds.length > 0) {
+          completedIds.forEach((id) => batch.delete(itemRef(user.uid, listId, id)));
+          count = completedIds.length;
+        } else {
+          const snap = await getDocs(itemsCol(user.uid, listId));
+          snap.docs.forEach((d) => {
+            if (d.data().done) {
+              batch.delete(d.ref);
+              count += 1;
+            }
+          });
+        }
+        if (count > 0) {
+          batch.update(listRef(user.uid, listId), { totalCount: increment(-count) });
+          await batch.commit();
+        }
+        return true;
       } catch (err) {
         throw mapFirestoreError(err);
       }
@@ -545,5 +421,4 @@ window.TodoAPI = {
   },
 };
 
-// Notify app.js that Firebase API module finished initializing
 window.dispatchEvent(new Event("todoapi:ready"));
