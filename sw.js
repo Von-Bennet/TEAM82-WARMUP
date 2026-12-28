@@ -1,4 +1,4 @@
-const CACHE_NAME = "tasks-shell-v1";
+const CACHE_NAME = "tasks-shell-v2";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -32,30 +32,37 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
 
   const url = new URL(req.url);
-  // Let Firebase and cross-origin API requests go straight to the network
   if (url.origin !== self.location.origin) return;
 
-  // Never serve stale generated Firebase config
+  // Never cache generated Firebase config
   if (url.pathname.endsWith("firebase-config.js")) {
     event.respondWith(fetch(req));
     return;
   }
 
-  // Network-first for HTML navigations so updates appear immediately
-  if (req.mode === "navigate") {
+  // Network-first for HTML, JS, CSS so updates apply immediately without stale mismatch
+  const isCode =
+    req.mode === "navigate" ||
+    url.pathname.endsWith(".html") ||
+    url.pathname.endsWith(".js") ||
+    url.pathname.endsWith(".css");
+
+  if (isCode) {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put("./index.html", copy));
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          }
           return res;
         })
-        .catch(() => caches.match("./index.html"))
+        .catch(() => caches.match(req).then((c) => c || caches.match("./index.html")))
     );
     return;
   }
 
-  // Cache-first for static app shell assets
+  // Cache-first for static icons/manifest
   event.respondWith(
     caches.match(req).then((cached) => {
       if (cached) return cached;

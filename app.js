@@ -1713,8 +1713,18 @@
 
   function waitForAPI() {
     if (window.TodoAPI) return Promise.resolve(window.TodoAPI);
-    return new Promise((resolve) => {
-      window.addEventListener("todoapi:ready", () => resolve(window.TodoAPI), { once: true });
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(new Error("Could not connect to Firebase. Check Console for details."));
+      }, 6000);
+      window.addEventListener(
+        "todoapi:ready",
+        () => {
+          clearTimeout(timer);
+          resolve(window.TodoAPI);
+        },
+        { once: true }
+      );
     });
   }
 
@@ -1728,7 +1738,18 @@
       });
     }
 
-    await waitForAPI();
+    try {
+      await waitForAPI();
+    } catch (err) {
+      showAuthView();
+      const formErr = $("auth-form-error");
+      const formErrText = $("auth-form-error-text");
+      if (formErr && formErrText) {
+        formErrText.textContent = err.message;
+        formErr.classList.remove("hidden");
+      }
+      return;
+    }
     const sessionUser = await window.TodoAPI.auth.getSession();
     if (sessionUser) {
       state.user = sessionUser;
